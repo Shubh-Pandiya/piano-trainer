@@ -1,0 +1,67 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Release signing secrets live OUTSIDE the repository. Default location:
+//   ~/.piano-trainer-signing/signing.properties
+// (override with env PIANO_SIGNING_PROPS). Keys: storeFile, storePassword, keyAlias, keyPassword.
+def signingPropsFile = file(System.getenv('PIANO_SIGNING_PROPS') ?: "${System.getProperty('user.home')}/.piano-trainer-signing/signing.properties")
+def signingProps = new Properties()
+if (signingPropsFile.exists()) {
+    signingPropsFile.withInputStream { signingProps.load(it) }
+}
+
+android {
+    namespace = 'com.shubh.pianotrainer'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'com.shubh.pianotrainer'
+        minSdk = 30
+        targetSdk = 36
+        versionCode = Integer.parseInt(project.property('appVersionCode').toString())
+        versionName = project.property('appVersionName').toString()
+        buildConfigField 'String', 'UPDATE_REPO', '"Shubh-Pandiya/piano-trainer"'
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    signingConfigs {
+        if (signingProps.getProperty('storeFile')) {
+            release {
+                storeFile = file(signingProps.getProperty('storeFile'))
+                storePassword = signingProps.getProperty('storePassword')
+                keyAlias = signingProps.getProperty('keyAlias')
+                keyPassword = signingProps.getProperty('keyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = '.debug'
+            versionNameSuffix = '-debug'
+        }
+        release {
+            minifyEnabled = false
+            if (signingProps.getProperty('storeFile')) {
+                signingConfig = signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
