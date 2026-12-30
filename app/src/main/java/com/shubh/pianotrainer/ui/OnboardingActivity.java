@@ -19,6 +19,11 @@ import com.shubh.pianotrainer.core.Progress;
 
 /** First-run intro: what to expect (honestly), then two quick setup questions. */
 public final class OnboardingActivity extends BaseActivity {
+    @Override
+    protected boolean allowsUpdatePrompt() {
+        return false;
+    }
+
     private static final int[] ICONS = {R.drawable.ic_piano, R.drawable.ic_touch_app, R.drawable.ic_school};
     private static final String[] TITLES = {
             "Ten focused minutes a day",

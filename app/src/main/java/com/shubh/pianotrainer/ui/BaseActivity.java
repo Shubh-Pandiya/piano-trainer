@@ -17,6 +17,7 @@ import com.shubh.pianotrainer.R;
  */
 public abstract class BaseActivity extends AppCompatActivity {
     private NavigationRailView rail;
+    private boolean resumed;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -65,7 +66,33 @@ public abstract class BaseActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         if (rail != null) rail.getMenu().findItem(railItem()).setChecked(true);
+        resumed = true;
+        UpdatePrompter.onResume(this);
     }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+    }
+
+    boolean isResumedNow() {
+        return resumed;
+    }
+
+    /** Lessons, onboarding and the Updates screen itself are never interrupted by the update dialog. */
+    protected boolean allowsUpdatePrompt() {
+        return true;
+    }
+
+    /** Called after a background update check finishes, e.g. to refresh a banner. */
+    protected void onUpdateStateChanged() {}
 
     private void navigate(int id) {
         Intent i;

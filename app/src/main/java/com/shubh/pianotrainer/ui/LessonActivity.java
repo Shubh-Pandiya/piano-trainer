@@ -45,6 +45,11 @@ import java.util.Set;
 
 /** Runs one session (lesson day, review/practice, or free play) one short exercise at a time. */
 public final class LessonActivity extends BaseActivity implements PianoView.Listener {
+    @Override
+    protected boolean allowsUpdatePrompt() {
+        return false;
+    }
+
     public static final String EXTRA_DAY = "day";
     public static final String EXTRA_FREE = "free";
     public static final String EXTRA_SONG = "song";

@@ -6,6 +6,8 @@
     <!-- Lets the app hand a verified update APK to Android's installer, which always asks the user to confirm. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Optional "update available" notification from the daily background check; the app works fully if denied. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application

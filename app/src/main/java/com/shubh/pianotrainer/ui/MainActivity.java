@@ -82,7 +82,11 @@ public final class MainActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         render();
-        UpdateManager.checkIfDue(this, this::render);
+    }
+
+    @Override
+    protected void onUpdateStateChanged() {
+        render();
     }
 
     private void render() {

@@ -66,9 +66,19 @@ keyboard and the tablet layout. Turn up media volume for the keys and metronome.
 2. In v1.1.0 and later, open **Settings** → **App updates**, enter the token and tap **Save token**. In v1.0.0,
    open **App updates** from the home screen. Enter the token only on your own device; never share it in chat
    or files.
-3. The app checks at most once a day, and only while a token is saved; you can also tap **Check for update**.
-   A banner appears on the home screen when an update is available. Updates always use **Download & verify** →
-   **Install**, and Android shows its own confirmation. Nothing installs silently.
+3. While a token is saved, the app checks automatically (v1.3.0 and later):
+   - When you open the app or come back to it, at most every 4 hours. If a newer release exists, an
+     **Update available — please update** dialog appears with the version and short release notes.
+     **Update now** downloads and verifies it, then hands over to Android's install confirmation. **Later**
+     hides that version's prompt for 24 hours (a newer version prompts at once). Lessons are never interrupted.
+   - Once a day in the background (WorkManager, only on a connected network), posting one system notification
+     per new version. Tapping it opens the same dialog. Android asks for notification permission once, after
+     you save a token or tap **Later**. If you deny it, you still get the in-app dialog.
+   - Without a token, nothing is checked and no errors are shown. You can still tap **Check for update** any time.
+   Nothing installs silently.
+
+   Debug builds include an adb-only test hook (`DebugUpdateReceiver`, guarded by the `DUMP` permission) that
+   simulates an available update. Release builds don't contain it.
 
 Security properties:
 - The token is encrypted with a non-exportable AES-GCM key in the **Android Keystore**, excluded from backups

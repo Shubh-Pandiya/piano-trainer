@@ -12,5 +12,6 @@ public final class PianoApp extends Application {
         DynamicColors.applyToActivitiesIfAvailable(this, new DynamicColorsOptions.Builder()
                 .setPrecondition((activity, theme) -> Prefs.dynamicColor(activity))
                 .build());
+        com.shubh.pianotrainer.update.UpdateScheduler.ensureScheduled(this);
     }
 }

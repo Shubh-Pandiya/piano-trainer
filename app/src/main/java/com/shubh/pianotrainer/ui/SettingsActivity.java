@@ -21,10 +21,13 @@ import com.shubh.pianotrainer.R;
 import com.shubh.pianotrainer.core.UpdatePolicy;
 import com.shubh.pianotrainer.update.TokenVault;
 import com.shubh.pianotrainer.update.UpdateManager;
+import com.shubh.pianotrainer.update.UpdateNotifier;
 import java.io.File;
 
 /** Appearance, haptics, the private update flow (token → check → download → verify → Android-confirmed install), data, about. */
 public final class SettingsActivity extends BaseActivity {
+    static final String EXTRA_AUTO_UPDATE = "autoUpdate";
+    private boolean autoInstall;
     private TextView tokenState, status, details;
     private TextInputEditText tokenInput;
     private TextInputLayout tokenLayout;
@@ -32,6 +35,11 @@ public final class SettingsActivity extends BaseActivity {
     private LinearProgressIndicator progress;
     private UpdateManager.Available available;
     private File verifiedApk;
+
+    @Override
+    protected boolean allowsUpdatePrompt() {
+        return false;
+    }
 
     @Override
     protected int railItem() {
@@ -77,6 +85,13 @@ public final class SettingsActivity extends BaseActivity {
         findViewById(R.id.saveToken).setOnClickListener(v -> saveToken());
         findViewById(R.id.removeToken).setOnClickListener(v -> {
             TokenVault.clear(this);
+            UpdateManager.resetState(this);
+            UpdateNotifier.cancel(this);
+            available = null;
+            verifiedApk = null;
+            refreshButtons();
+            status.setText("");
+            details.setVisibility(View.GONE);
             refreshToken();
             snack("Token removed");
         });
@@ -108,6 +123,18 @@ public final class SettingsActivity extends BaseActivity {
         refreshToken();
         refreshButtons();
         if (available != null) showAvailable();
+        if (getIntent().getBooleanExtra(EXTRA_AUTO_UPDATE, false) && b == null) startAutoUpdate();
+    }
+
+    /** From the "Update now" dialog: download and verify, then hand over to Android's install confirmation. */
+    private void startAutoUpdate() {
+        if (available == null) return;
+        if (!TokenVault.has(this)) {
+            status.setText("Save your access token below to download version " + available.versionName + ".");
+            return;
+        }
+        autoInstall = true;
+        download();
     }
 
     private void restartApp() {
@@ -127,7 +154,9 @@ public final class SettingsActivity extends BaseActivity {
 
     private void refreshToken() {
         boolean has = TokenVault.has(this);
-        tokenState.setText(has ? "Saved and encrypted on this phone" : "Not set — update checks are off");
+        tokenState.setText(!has ? "Not set — add a token to get automatic update prompts"
+                : UpdateNotifier.canPost(this) ? "Saved and encrypted on this phone · checks automatically"
+                : "Saved and encrypted on this phone · checks when you open the app (notifications are off)");
         checkBtn.setEnabled(has);
     }
 
@@ -152,7 +181,9 @@ public final class SettingsActivity extends BaseActivity {
         tokenLayout.setError(null);
         try {
             TokenVault.save(this, t);
+            UpdateManager.resetState(this);
             snack("Token saved securely");
+            UpdatePrompter.requestNotificationsOnce(this);
             Haptics.confirm(tokenInput);
         } catch (Exception e) {
             tokenLayout.setError("Couldn't store the token securely on this device");
@@ -232,6 +263,8 @@ public final class SettingsActivity extends BaseActivity {
                 status.setText(m);
                 verifiedApk = fOk;
                 refreshButtons();
+                if (fOk != null && autoInstall) install();
+                autoInstall = false;
             });
         }, "update-download").start();
     }

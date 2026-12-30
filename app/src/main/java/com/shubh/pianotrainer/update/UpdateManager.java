@@ -12,13 +12,13 @@ import android.content.pm.Signature;
 import android.os.Build;
 import com.shubh.pianotrainer.BuildConfig;
 import com.shubh.pianotrainer.core.UpdatePolicy;
+import com.shubh.pianotrainer.core.UpdateSchedule;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.MessageDigest;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
@@ -59,38 +59,35 @@ public final class UpdateManager {
         }
     }
 
-    /** Daily background check, only when the user has saved a token. Never prompts by itself. */
-    public static void checkIfDue(Activity a, Runnable onChange) {
+    /** True when an update check can run: a token is saved on this device (or a debug-build test hook is set). */
+    public static boolean canCheck(Context c) {
+        return TokenVault.has(c) || DebugHooks.fakeUpdate(c, installedVersionCode(c)) != null;
+    }
+
+    /**
+     * Foreground check on launch / return to the app, throttled by {@link UpdateSchedule#FOREGROUND_INTERVAL_MS}.
+     * Silent: errors are only shown when the user checks manually in Settings. Without a token nothing happens.
+     */
+    public static void checkIfDue(Activity a, Runnable onDone) {
         Context c = a.getApplicationContext();
-        long today = LocalDate.now().toEpochDay();
-        if (!TokenVault.has(c) || prefs(c).getLong("lastCheck", -1) == today) return;
-        prefs(c).edit().putLong("lastCheck", today).apply();
+        long now = System.currentTimeMillis();
+        if (!canCheck(c) || !UpdateSchedule.shouldCheck(now, prefs(c).getLong("lastCheckMs", -1))) return;
+        prefs(c).edit().putLong("lastCheckMs", now).apply();
         new Thread(() -> {
             try {
                 check(c);
             } catch (Exception ignored) {
                 // Shown on the Updates screen when the user checks manually.
             }
-            a.runOnUiThread(onChange);
+            a.runOnUiThread(onDone);
         }, "update-check").start();
     }
 
-    /** Returns the available update, or null if up to date. Caches the result for the home screen banner. */
+    /** Returns the available update, or null if up to date. Caches the result for prompts and the home banner. */
     public static Available check(Context c) throws Exception {
-        String token = TokenVault.load(c);
-        if (token == null) throw new IOException("No access token saved on this phone.");
-        JSONObject rel = new JSONObject(SafeHttp.getJson(UpdatePolicy.latestReleaseUrl(BuildConfig.UPDATE_REPO), token));
-        JSONArray assets = rel.optJSONArray("assets");
         long current = installedVersionCode(c);
-        Available best = null;
-        for (int i = 0; assets != null && i < assets.length(); i++) {
-            JSONObject a = assets.getJSONObject(i);
-            long vc = UpdatePolicy.versionCodeFromAssetName(a.optString("name"));
-            String url = a.optString("url");
-            if (vc > current && UpdatePolicy.mayCarryToken(url) && (best == null || vc > best.versionCode)) {
-                best = new Available(rel.optString("tag_name", "v?"), vc, url, a.optLong("size", -1), rel.optString("body", ""));
-            }
-        }
+        Available best = DebugHooks.fakeUpdate(c, current);
+        if (best == null) best = checkGitHub(c, current);
         SharedPreferences.Editor e = prefs(c).edit();
         if (best == null) {
             e.remove("avName").remove("avCode").remove("avUrl").remove("avSize").remove("avNotes");
@@ -100,6 +97,50 @@ public final class UpdateManager {
         }
         e.apply();
         return best;
+    }
+
+    private static Available checkGitHub(Context c, long current) throws Exception {
+        String token = TokenVault.load(c);
+        if (token == null) throw new IOException("No access token saved on this phone.");
+        JSONObject rel = new JSONObject(SafeHttp.getJson(UpdatePolicy.latestReleaseUrl(BuildConfig.UPDATE_REPO), token));
+        JSONArray assets = rel.optJSONArray("assets");
+        Available best = null;
+        for (int i = 0; assets != null && i < assets.length(); i++) {
+            JSONObject a = assets.getJSONObject(i);
+            long vc = UpdatePolicy.versionCodeFromAssetName(a.optString("name"));
+            String url = a.optString("url");
+            if (vc > current && UpdatePolicy.mayCarryToken(url) && (best == null || vc > best.versionCode)) {
+                best = new Available(rel.optString("tag_name", "v?"), vc, url, a.optLong("size", -1), rel.optString("body", ""));
+            }
+        }
+        return best;
+    }
+
+    /** Whether the in-app "Update available" dialog should appear now for this version. */
+    public static boolean shouldPrompt(Context c, Available a) {
+        SharedPreferences p = prefs(c);
+        return a != null && UpdateSchedule.shouldPrompt(a.versionCode, System.currentTimeMillis(),
+                p.getLong("snoozeCode", -1), p.getLong("snoozeUntil", 0));
+    }
+
+    /** "Later": don't prompt for this version again until the snooze ends. */
+    public static void snooze(Context c, Available a) {
+        prefs(c).edit().putLong("snoozeCode", a.versionCode)
+                .putLong("snoozeUntil", System.currentTimeMillis() + UpdateSchedule.SNOOZE_MS).apply();
+    }
+
+    /** Records that a system notification was posted for this version; returns false if it already was. */
+    public static boolean claimNotification(Context c, Available a) {
+        if (!UpdateSchedule.shouldNotify(a.versionCode, prefs(c).getLong("notifiedCode", -1))) return false;
+        prefs(c).edit().putLong("notifiedCode", a.versionCode).apply();
+        return true;
+    }
+
+    /** Clears cached results, throttles and snoozes (used when the token changes and by debug tests). */
+    public static void resetState(Context c) {
+        prefs(c).edit().remove("lastCheckMs").remove("lastCheck").remove("snoozeCode").remove("snoozeUntil")
+                .remove("notifiedCode").remove("avName").remove("avCode").remove("avUrl").remove("avSize").remove("avNotes")
+                .commit();
     }
 
     public static Available cachedAvailable(Context c) {

@@ -62,4 +62,8 @@
         <item name="android:textAppearance">?attr/textAppearanceBodySmall</item>
         <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
     </style>
+    <!-- Update dialog: "Update now" is the filled primary action. -->
+    <style name="ThemeOverlay.PT.UpdateDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Material3.Button</item>
+    </style>
 </resources>
