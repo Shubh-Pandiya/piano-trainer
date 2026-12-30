@@ -140,7 +140,12 @@ app and refuses release updates by design.
   mode and rotation on an **Android 17 (API 37) emulator** at tablet dimensions.
 - Installed the signed v1.1.0 APK over the published v1.0.0 APK on the emulator via ADB. Lesson completion,
   scores and the saved practice plan were retained.
-- The in-app update check rejected an untrusted certificate on a network with HTTPS interception. The full
-  authenticated in-app download and Android confirmation flow has not been verified end to end.
+- Token-free in-app update, end to end on an Android 16 (API 36) emulator at tablet size, against the real public
+  v1.4.0 release. The emulator first ran published v1.3.0, then a local, never-published build of the v1.4.0 code
+  with version code 5. That build showed the update pop-up and, after a forced daily check, the system
+  notification. Update now downloaded and verified the APK and asked for "Install unknown apps", and Android's
+  install confirmation followed. The installed APK was byte-identical to the release, and onboarding data was kept.
+  The emulator trusted the host's HTTPS-inspection proxy root CA. Without that root, the app correctly refuses
+  the intercepted connection.
 - Audio latency, touch feel, and One UI specifics (Auto Blocker, edge panels, gesture navigation) have not
   been verified on a physical Galaxy Tab S10 FE+.
