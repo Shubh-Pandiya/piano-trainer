@@ -53,8 +53,8 @@ public final class PianoSynth {
     private void load(File dir) {
         if (!dir.exists() && !dir.mkdirs()) return;
         try {
-            pending.set(Notes.HIGH - Notes.LOW + 3);
-            for (int m = Notes.LOW; m <= Notes.HIGH; m++) {
+            pending.set(Notes.WIDE_HIGH - Notes.WIDE_LOW + 3);
+            for (int m = Notes.WIDE_LOW; m <= Notes.WIDE_HIGH; m++) {
                 File f = new File(dir, "n" + m + ".wav");
                 if (!f.exists()) writeWav(f, tone(m));
                 noteIds.put(m, pool.load(f.getAbsolutePath(), 1));

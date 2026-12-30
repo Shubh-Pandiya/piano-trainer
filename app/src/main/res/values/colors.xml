@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Concert hall" brand palette: deep indigo with a warm brass accent (Material 3 color roles). -->
+<resources>
+    <color name="md_primary">#3F4BA8</color>
+    <color name="md_onPrimary">#FFFFFF</color>
+    <color name="md_primaryContainer">#DFE0FF</color>
+    <color name="md_onPrimaryContainer">#000F5C</color>
+    <color name="md_secondary">#5B5D72</color>
+    <color name="md_onSecondary">#FFFFFF</color>
+    <color name="md_secondaryContainer">#E0E0F9</color>
+    <color name="md_onSecondaryContainer">#181A2C</color>
+    <color name="md_tertiary">#7A5900</color>
+    <color name="md_onTertiary">#FFFFFF</color>
+    <color name="md_tertiaryContainer">#FFDEA6</color>
+    <color name="md_onTertiaryContainer">#261900</color>
+    <color name="md_error">#BA1A1A</color>
+    <color name="md_onError">#FFFFFF</color>
+    <color name="md_errorContainer">#FFDAD6</color>
+    <color name="md_onErrorContainer">#410002</color>
+    <color name="md_surface">#FBF8FF</color>
+    <color name="md_onSurface">#1B1B21</color>
+    <color name="md_surfaceVariant">#E3E1EC</color>
+    <color name="md_onSurfaceVariant">#46464F</color>
+    <color name="md_outline">#777680</color>
+    <color name="md_outlineVariant">#C7C5D0</color>
+    <color name="md_surfaceContainerLowest">#FFFFFF</color>
+    <color name="md_surfaceContainerLow">#F5F2FA</color>
+    <color name="md_surfaceContainer">#EFEDF4</color>
+    <color name="md_surfaceContainerHigh">#EAE7EF</color>
+    <color name="md_surfaceContainerHighest">#E4E1E9</color>
+    <color name="md_surfaceDim">#DBD9E0</color>
+    <color name="md_surfaceBright">#FBF8FF</color>
+    <color name="md_inverseSurface">#303036</color>
+    <color name="md_inverseOnSurface">#F2EFF7</color>
+    <color name="md_inversePrimary">#BCC2FF</color>
+    <!-- Extended roles -->
+    <color name="success">#1E7A3B</color>
+    <color name="successContainer">#C8F0D0</color>
+    <color name="onSuccessContainer">#00210B</color>
+    <color name="hero_start">#3F4BA8</color>
+    <color name="hero_end">#171C5C</color>
+    <color name="brass">#F5BE48</color>
+    <color name="splash_bg">#171C5C</color>
+    <color name="icon_bg_start">#3442A6</color>
+    <color name="icon_bg_end">#121650</color>
+</resources>

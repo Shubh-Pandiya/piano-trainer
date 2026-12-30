@@ -82,7 +82,7 @@ public final class Curriculum {
                 new String[]{"geo-c", "fingers", "rh-cde", "beat"},
                 Exercise.info("d1-welcome", "How sessions work",
                         "Each session is about 10 minutes of short, active tasks. Most tasks are checked by the app "
-                                + "(marked APP-CHECKED); real-keyboard tasks are rated by you (marked SELF-CHECK).\n\n"
+                                + "(marked “App-checked”); real-keyboard tasks are rated by you (marked “Self-check”).\n\n"
                                 + "Mistakes are useful information — the feedback tells you exactly what to change.\n\n"
                                 + "Posture: sit tall, forearms roughly level with the keys, shoulders loose, fingers gently curved "
                                 + "as if holding a small ball."),

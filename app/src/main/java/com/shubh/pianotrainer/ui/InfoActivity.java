@@ -4,28 +4,57 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 
-public final class InfoActivity extends Activity {
+public final class InfoActivity extends BaseActivity {
     public static final String METHOD = "method";
     public static final String KEYBOARD = "keyboard";
     private static final String EXTRA = "topic";
 
     public static void open(Activity a, String topic) {
-        a.startActivity(new Intent(a, InfoActivity.class).putExtra(EXTRA, topic));
+        a.startActivity(intent(a, topic));
+    }
+
+    public static Intent intent(Activity a, String topic) {
+        return new Intent(a, InfoActivity.class).putExtra(EXTRA, topic);
+    }
+
+    @Override
+    protected int railItem() {
+        return METHOD.equals(getIntent().getStringExtra(EXTRA)) ? com.shubh.pianotrainer.R.id.nav_method
+                : com.shubh.pianotrainer.R.id.nav_keyboard;
     }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         boolean method = METHOD.equals(getIntent().getStringExtra(EXTRA));
-        ScrollView sv = new ScrollView(this);
-        LinearLayout root = Ui.vertical(this);
-        sv.addView(root);
-        Ui.applyInsets(sv, Ui.dp(this, 16));
-        root.addView(Ui.text(this, method ? "How this app teaches" : "Using a real keyboard", 24, true));
-        root.addView(Ui.text(this, "\n" + (method ? METHOD_TEXT : KEYBOARD_TEXT), 15, false));
-        setContentView(sv);
+        LinearLayout root = scrollScreen(method ? "How this app teaches" : "Using a real keyboard");
+        String[] blocks = (method ? METHOD_TEXT : KEYBOARD_TEXT).split("\n\n(?=[A-Z][A-Z' \\-]+(\\(|\\n))");
+        for (int i = 0; i < blocks.length; i++) {
+            String blk = blocks[i].trim();
+            int nl = blk.indexOf('\n');
+            String line = nl > 0 ? blk.substring(0, nl) : "";
+            int paren = line.indexOf(" (");
+            String head = paren > 0 ? line.substring(0, paren) : line;
+            String note = paren > 0 ? line.substring(paren + 1) + "\n" : "";
+            boolean isHeading = !head.isEmpty() && head.equals(head.toUpperCase(java.util.Locale.ROOT));
+            if (i == 0 && !isHeading) {
+                android.widget.TextView intro = Ui.body(this, blk);
+                intro.setTextAppearance(com.shubh.pianotrainer.R.style.TextAppearance_PT_BodyLarge);
+                intro.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), 0);
+                root.addView(intro);
+                continue;
+            }
+            String title = isHeading ? capitalise(head) : "";
+            LinearLayout card = Ui.section(this, root, title);
+            card.addView(Ui.body(this, isHeading ? note + blk.substring(nl + 1).trim() : blk));
+        }
+        Ui.stagger(root);
+    }
+
+    private static String capitalise(String s) {
+        String l = s.toLowerCase(java.util.Locale.getDefault());
+        return Character.toUpperCase(l.charAt(0)) + l.substring(1);
     }
 
     private static final String METHOD_TEXT =
@@ -57,9 +86,9 @@ public final class InfoActivity extends Activity {
             + "• Learning hands separately, then together; chunking a melody into short phrases.\n"
             + "• Finger numbers and counting aloud (\"ta\", \"ta-a\") for rhythm.\n\n"
             + "WHAT THE APP CAN AND CAN'T CHECK\n\n"
-            + "APP-CHECKED tasks use your taps on this screen: right key, right finger hint, and timing against the click "
+            + "App-checked tasks use your taps on this screen: right key, right finger hint, and timing against the click "
             + "(after calibrating your phone's delay). The app can't see your hands, so it can't check posture or which finger you "
-            + "actually used, and a touch screen is not a weighted piano key. SELF-CHECK tasks on a real keyboard are rated by you and "
+            + "actually used, and a touch screen is not a weighted piano key. Self-check tasks on a real keyboard are rated by you and "
             + "kept separate from app-checked scores.";
 
     private static final String KEYBOARD_TEXT =

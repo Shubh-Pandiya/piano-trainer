@@ -1,9 +1,14 @@
 package com.shubh.pianotrainer.core;
 
-/** MIDI note helpers. The on-screen keyboard spans C3 (48) to C5 (72); middle C is C4 (60). */
+/**
+ * MIDI note helpers. Find-all exercises use C3 (48) to C5 (72). Other exercises can show
+ * G2 to F5 on large screens. Middle C is C4 (60).
+ */
 public final class Notes {
     public static final int LOW = 48;
     public static final int HIGH = 72;
+    public static final int WIDE_LOW = 43;
+    public static final int WIDE_HIGH = 77;
     public static final int MIDDLE_C = 60;
 
     private static final String[] NAMES = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};

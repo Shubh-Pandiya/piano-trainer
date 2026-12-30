@@ -1,34 +1,79 @@
 package com.shubh.pianotrainer.ui;
 
-import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.ViewGroup;
-import android.widget.Button;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
+import com.google.android.material.button.MaterialButton;
 import com.shubh.pianotrainer.BuildConfig;
+import com.shubh.pianotrainer.R;
 import com.shubh.pianotrainer.core.Curriculum;
 import com.shubh.pianotrainer.core.Lesson;
 import com.shubh.pianotrainer.core.Progress;
+import com.shubh.pianotrainer.core.ReviewScheduler;
 import com.shubh.pianotrainer.core.SessionPlanner;
 import com.shubh.pianotrainer.update.UpdateManager;
+import java.util.Calendar;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends BaseActivity {
     private final Curriculum curriculum = new Curriculum();
-    private LinearLayout content;
+    private WeekPathView week;
+    private boolean animated;
+
+    @Override
+    protected int railItem() {
+        return R.id.nav_home;
+    }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        PianoSynth.get(this); // start synthesising tones early
-        ScrollView sv = new ScrollView(this);
-        content = Ui.vertical(this);
-        sv.addView(content);
-        Ui.applyInsets(sv, Ui.dp(this, 16));
-        setContentView(sv);
+        if (!Prefs.onboarded(this)) {
+            startActivity(new Intent(this, OnboardingActivity.class));
+            finish();
+            return;
+        }
+        PianoSynth.get(this); // synthesise tones early so the first lesson starts instantly
+        setContentView(R.layout.activity_main);
+        Ui.insets(findViewById(R.id.scroll), true, false);
+        ((androidx.core.widget.NestedScrollView) findViewById(R.id.scroll)).setClipToPadding(true);
+        Ui.insets(findViewById(R.id.content), false, true);
+        week = new WeekPathView(this);
+        ((FrameLayout) findViewById(R.id.weekHolder)).addView(week,
+                new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 44)));
+        findViewById(R.id.settings).setVisibility(hasRail() ? View.GONE : View.VISIBLE);
+        findViewById(R.id.settings).setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        findViewById(R.id.updateOpen).setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        tool(R.id.toolFree, R.drawable.ic_piano, "Free play", "Explore the keyboard", v -> {
+            Intent i = new Intent(this, LessonActivity.class);
+            i.putExtra(LessonActivity.EXTRA_FREE, true);
+            startActivity(i);
+        });
+        tool(R.id.toolProgress, R.drawable.ic_insights, "Progress", "Scores, tempo, reviews",
+                v -> startActivity(new Intent(this, ProgressActivity.class)));
+        tool(R.id.toolKeyboard, R.drawable.ic_music_note, "Real keyboard", "Posture & transfer",
+                v -> InfoActivity.open(this, InfoActivity.KEYBOARD));
+        tool(R.id.toolScience, R.drawable.ic_lightbulb, "The method", "Why this works",
+                v -> InfoActivity.open(this, InfoActivity.METHOD));
+    }
+
+    private void tool(int id, int icon, String title, String caption, View.OnClickListener l) {
+        View t = findViewById(id);
+        ((ImageView) t.findViewById(R.id.icon)).setImageResource(icon);
+        ((TextView) t.findViewById(R.id.title)).setText(title);
+        ((TextView) t.findViewById(R.id.caption)).setText(caption);
+        t.setContentDescription(title + ". " + caption);
+        t.setOnClickListener(l);
+    }
+
+    private void stat(int id, String value, String label) {
+        View s = findViewById(id);
+        ((TextView) s.findViewById(R.id.value)).setText(value);
+        ((TextView) s.findViewById(R.id.label)).setText(label);
+        s.setContentDescription(label + ": " + value);
     }
 
     @Override
@@ -40,88 +85,86 @@ public final class MainActivity extends Activity {
 
     private void render() {
         if (isFinishing() || isDestroyed()) return;
-        content.removeAllViews();
         Progress p = Store.load(this);
         long today = Store.today();
-
-        content.addView(Ui.text(this, "Piano Trainer", 28, true));
-        content.addView(Ui.text(this, "Short, active sessions with instant feedback. Works offline, no account.\n", 14, false));
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        ((TextView) findViewById(R.id.greeting)).setText(hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
 
         UpdateManager.Available up = UpdateManager.cachedAvailable(this);
-        if (up != null) {
-            LinearLayout c = Ui.card(this);
-            c.addView(Ui.text(this, "Update available: " + up.versionName, 16, true));
-            c.addView(Ui.button(this, "Review update", v -> startActivity(new Intent(this, UpdateActivity.class))));
-            content.addView(c);
-        }
+        findViewById(R.id.updateCard).setVisibility(up != null ? View.VISIBLE : View.GONE);
+        if (up != null) ((TextView) findViewById(R.id.updateText)).setText("Version " + up.versionName + " is ready to review");
 
         int next = p.lessonsCompleted + 1;
         int due = SessionPlanner.dueSkills(p, today).size();
-        LinearLayout today1 = Ui.card(this);
         Lesson lesson = curriculum.lesson(next);
+        TextView overline = findViewById(R.id.heroOverline), title = findViewById(R.id.heroTitle),
+                goal = findViewById(R.id.heroGoal), meta1 = findViewById(R.id.heroMeta1), meta2 = findViewById(R.id.heroMeta2),
+                note = findViewById(R.id.heroNote);
+        MaterialButton start = findViewById(R.id.heroStart);
+        week.setDone(Math.min(7, p.lessonsCompleted), true);
+        boolean learnedToday = p.lastLessonEpochDay == today;
         if (lesson != null) {
-            today1.addView(Ui.text(this, "Day " + next + " of 7 · " + lesson.title, 18, true));
-            today1.addView(Ui.text(this, lesson.goal + "\nAbout 10 minutes" + (due > 0 ? " · includes " + Math.min(due, 3) + " quick review(s)" : "") + ".", 14, false));
-            boolean learnedToday = p.lastLessonEpochDay == today;
-            if (learnedToday) {
-                today1.addView(Ui.text(this, "\nYou've already learned something new today. Sleep helps consolidate new motor skills, "
-                        + "so a short review is the best next step — but you can start early if you like.", 13, false));
-            }
-            Button start = Ui.button(this, learnedToday ? "Start Day " + next + " early" : "Start Day " + next, v -> {
+            overline.setText("Day " + next + " of 7");
+            title.setText(lesson.title);
+            goal.setText(lesson.goal);
+            meta1.setText("≈ 10 min");
+            meta2.setVisibility(due > 0 ? View.VISIBLE : View.GONE);
+            meta2.setText(Math.min(due, 3) + (Math.min(due, 3) == 1 ? " review" : " reviews"));
+            note.setVisibility(learnedToday ? View.VISIBLE : View.GONE);
+            note.setText("You've learned something new today. Sleep helps lock in new movements — a short review is the best next step, but you can start early.");
+            start.setText(learnedToday ? "Start Day " + next + " early" : "Start Day " + next);
+            start.setOnClickListener(v -> {
+                Haptics.confirm(v);
                 Intent i = new Intent(this, LessonActivity.class);
                 i.putExtra(LessonActivity.EXTRA_DAY, next);
                 startActivity(i);
             });
-            today1.addView(start);
+            start.setVisibility(View.VISIBLE);
         } else {
-            today1.addView(Ui.text(this, "Week one complete 🎉", 18, true));
-            today1.addView(Ui.text(this, "Keep skills alive with short daily review sessions. The app brings back shaky skills soon "
-                    + "and solid ones later.", 14, false));
+            overline.setText("Week one complete");
+            title.setText("Keep it alive");
+            goal.setText("Short daily reviews bring shaky skills back soon and solid ones later, so you keep what you've built.");
+            meta1.setText("7 of 7 days");
+            meta2.setVisibility(View.GONE);
+            note.setVisibility(View.GONE);
+            start.setText("Start review");
+            start.setOnClickListener(v -> startActivity(new Intent(this, LessonActivity.class)));
         }
-        content.addView(today1);
 
-        LinearLayout rev = Ui.card(this);
-        rev.addView(Ui.text(this, "Review & mix", 18, true));
+        int strong = 0;
+        for (ReviewScheduler.SkillState s : p.skills.values()) if (s.box >= 2) strong++;
+        double recent = 0;
+        int n = 0;
+        for (int i = p.history.size() - 1; i >= 0 && n < 3; i--) {
+            Progress.Session s = p.history.get(i);
+            if (s.verifiedCount > 0) { recent += s.verifiedAvg; n++; }
+        }
+        stat(R.id.stat1, String.valueOf(p.history.size()), p.history.size() == 1 ? "Session" : "Sessions");
+        stat(R.id.stat2, n == 0 ? "—" : Ui.pct(recent / n), "Accuracy");
+        stat(R.id.stat3, strong + "/" + p.skills.size(), "Strong skills");
+
+        TextView reviewSub = findViewById(R.id.reviewSub);
+        MaterialButton reviewStart = findViewById(R.id.reviewStart);
+        ImageView reviewIcon = findViewById(R.id.reviewIcon);
         if (p.skills.isEmpty()) {
-            rev.addView(Ui.text(this, "Unlocks after Day 1.", 14, false));
+            reviewSub.setText("Unlocks after Day 1");
+            reviewIcon.setImageResource(R.drawable.ic_lock);
+            reviewStart.setEnabled(false);
         } else {
-            rev.addView(Ui.text(this, due > 0 ? due + " skill(s) due for review, plus a mixed set. About 5–8 minutes."
-                    : "Nothing due today. An optional mixed set keeps skills fresh.", 14, false));
-            rev.addView(Ui.button(this, "Start review", v -> startActivity(new Intent(this, LessonActivity.class))));
-        }
-        content.addView(rev);
-
-        if (!p.practicePlan.isEmpty()) {
-            LinearLayout plan = Ui.card(this);
-            plan.addView(Ui.text(this, "Your plan", 14, true));
-            plan.addView(Ui.text(this, p.practicePlan, 15, false));
-            content.addView(plan);
+            reviewSub.setText(due > 0 ? due + (due == 1 ? " skill due" : " skills due") + " · mixed set · 5–8 min"
+                    : "Nothing due · optional mixed set");
+            reviewIcon.setImageResource(R.drawable.ic_replay);
+            reviewStart.setEnabled(true);
+            reviewStart.setOnClickListener(v -> startActivity(new Intent(this, LessonActivity.class)));
         }
 
-        content.addView(wide(Ui.button(this, "Free play keyboard", v -> {
-            Intent i = new Intent(this, LessonActivity.class);
-            i.putExtra(LessonActivity.EXTRA_FREE, true);
-            startActivity(i);
-        })));
-        content.addView(wide(Ui.button(this, "Progress", v -> startActivity(new Intent(this, ProgressActivity.class)))));
-        content.addView(wide(Ui.button(this, "Using a real keyboard", v -> InfoActivity.open(this, InfoActivity.KEYBOARD))));
-        content.addView(wide(Ui.button(this, "How this app teaches (and the evidence)", v -> InfoActivity.open(this, InfoActivity.METHOD))));
-        content.addView(wide(Ui.button(this, "App updates", v -> startActivity(new Intent(this, UpdateActivity.class)))));
-        content.addView(wide(Ui.button(this, "Reset progress", v -> new AlertDialog.Builder(this)
-                .setTitle("Reset all progress?")
-                .setMessage("This erases lessons, scores and review schedules on this phone. It can't be undone.")
-                .setPositiveButton("Reset", (d, w) -> {
-                    Store.reset(this);
-                    render();
-                })
-                .setNegativeButton("Cancel", null)
-                .show())));
-        TextView ver = Ui.text(this, "\nVersion " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")", 12, false);
-        content.addView(ver);
-    }
+        findViewById(R.id.planCard).setVisibility(p.practicePlan.isEmpty() ? View.GONE : View.VISIBLE);
+        ((TextView) findViewById(R.id.planText)).setText(p.practicePlan);
+        ((TextView) findViewById(R.id.version)).setText("Version " + BuildConfig.VERSION_NAME + " · Offline · No account");
 
-    private Button wide(Button b) {
-        b.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return b;
+        if (!animated) {
+            animated = true;
+            Ui.stagger((LinearLayout) findViewById(R.id.content));
+        }
     }
 }

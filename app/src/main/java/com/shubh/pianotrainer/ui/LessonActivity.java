@@ -1,24 +1,29 @@
 package com.shubh.pianotrainer.ui;
 
-import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.activity.OnBackPressedCallback;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.checkbox.MaterialCheckBox;
+import com.google.android.material.color.MaterialColors;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
+import com.google.android.material.textfield.TextInputEditText;
+import com.shubh.pianotrainer.R;
 import com.shubh.pianotrainer.core.Curriculum;
 import com.shubh.pianotrainer.core.Exercise;
 import com.shubh.pianotrainer.core.Lesson;
@@ -39,11 +44,12 @@ import java.util.Random;
 import java.util.Set;
 
 /** Runs one session (lesson day, review/practice, or free play) one short exercise at a time. */
-public final class LessonActivity extends Activity implements PianoView.Listener {
+public final class LessonActivity extends BaseActivity implements PianoView.Listener {
     public static final String EXTRA_DAY = "day";
     public static final String EXTRA_FREE = "free";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Handler loadingHandler = new Handler(Looper.getMainLooper());
     private final Curriculum curriculum = new Curriculum();
     private Progress progress;
     private PianoSynth synth;
@@ -53,13 +59,19 @@ public final class LessonActivity extends Activity implements PianoView.Listener
     private boolean free;
     private long today;
 
-    private TextView header, badge, title, body, feedback;
+    private enum Tone { NEUTRAL, GOOD, BAD, INFO }
+
+    private TextView header, badge, title, body, feedbackText;
+    private MaterialCardView feedbackCard;
+    private ImageView feedbackIcon;
+    private LinearProgressIndicator sessionProgress;
     private LinearLayout options, checklist;
     private HorizontalScrollView stripScroll;
     private StepStripView strip;
     private PianoView piano;
-    private Button listenBtn, startBtn, nextBtn, metroBtn, slowerBtn, fasterBtn;
-    private TextView tempoText;
+    private MaterialButton listenBtn, startBtn, nextBtn, metroBtn, slowerBtn, fasterBtn;
+    private TextView tempoText, tempoGoal;
+    private View tempoBox;
 
     // Per-exercise state
     private Exercise ex;
@@ -91,10 +103,14 @@ public final class LessonActivity extends Activity implements PianoView.Listener
         free = getIntent().getBooleanExtra(EXTRA_FREE, false);
         lessonDay = getIntent().getIntExtra(EXTRA_DAY, 0);
         buildLayout();
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::confirmExit);
-        }
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (findViewById(R.id.summary).getVisibility() == View.VISIBLE) saveSummaryAndFinish();
+                else confirmExit();
+            }
+        });
+        waitForSynth();
         if (free) {
             showFreePlay();
             return;
@@ -105,6 +121,7 @@ public final class LessonActivity extends Activity implements PianoView.Listener
             finish();
             return;
         }
+        buildOutline();
         show(0);
     }
 
@@ -114,86 +131,225 @@ public final class LessonActivity extends Activity implements PianoView.Listener
         stopAll();
     }
 
-    @android.annotation.SuppressLint("GestureBackNavigation")
-    @Override
-    public void onBackPressed() {
-        confirmExit(); // Android 11–12 only; 13+ uses the OnBackInvokedCallback registered in onCreate.
+    /** Tones are synthesised once on a background thread; show a calm loading state until they are ready. */
+    private void waitForSynth() {
+        View loading = findViewById(R.id.loading);
+        if (synth.isReady()) return;
+        loading.setVisibility(View.VISIBLE);
+        piano.setAlpha(0.35f);
+        piano.setEnabled(false);
+        loadingHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (synth.isReady()) {
+                    loading.animate().alpha(0f).setDuration(200).withEndAction(() -> loading.setVisibility(View.GONE)).start();
+                    piano.animate().alpha(1f).setDuration(250).start();
+                    piano.setEnabled(true);
+                } else {
+                    loadingHandler.postDelayed(this, 100);
+                }
+            }
+        }, 100);
     }
 
     private void buildLayout() {
-        LinearLayout root = Ui.vertical(this);
-        Ui.applyInsets(root, Ui.dp(this, 6));
+        setContentView(R.layout.activity_lesson);
+        Ui.insets(findViewById(R.id.root), true, true);
+        Ui.insets(findViewById(R.id.summaryContent), true, true);
+        header = findViewById(R.id.header);
+        badge = findViewById(R.id.badge);
+        title = findViewById(R.id.title);
+        body = findViewById(R.id.body);
+        feedbackCard = findViewById(R.id.feedbackCard);
+        feedbackIcon = findViewById(R.id.feedbackIcon);
+        feedbackText = findViewById(R.id.feedbackText);
+        sessionProgress = findViewById(R.id.progress);
+        options = findViewById(R.id.options);
+        checklist = findViewById(R.id.checklist);
+        listenBtn = findViewById(R.id.listen);
+        startBtn = findViewById(R.id.start);
+        nextBtn = findViewById(R.id.next);
+        metroBtn = findViewById(R.id.metronome);
+        slowerBtn = findViewById(R.id.slower);
+        fasterBtn = findViewById(R.id.faster);
+        tempoText = findViewById(R.id.tempo);
+        tempoGoal = findViewById(R.id.tempoGoal);
+        tempoBox = findViewById(R.id.tempoBox);
+        findViewById(R.id.close).setOnClickListener(v -> confirmExit());
+        listenBtn.setOnClickListener(v -> demo());
+        startBtn.setOnClickListener(v -> start());
+        slowerBtn.setOnClickListener(v -> changeMetro(-6));
+        fasterBtn.setOnClickListener(v -> changeMetro(6));
+        metroBtn.setOnClickListener(v -> toggleMetronome());
+        nextBtn.setOnClickListener(v -> next());
 
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        header = Ui.text(this, "", 13, false);
-        top.addView(header, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        listenBtn = Ui.button(this, "▶ Listen", v -> demo());
-        startBtn = Ui.button(this, "Start", v -> start());
-        slowerBtn = Ui.button(this, "−", v -> changeMetro(-6));
-        fasterBtn = Ui.button(this, "+", v -> changeMetro(6));
-        tempoText = Ui.text(this, "", 12, false);
-        tempoText.setGravity(Gravity.CENTER);
-        tempoText.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
-        metroBtn = Ui.button(this, "Metronome", v -> toggleMetronome());
-        nextBtn = Ui.button(this, "Next →", v -> next());
-        top.addView(listenBtn);
-        top.addView(startBtn);
-        top.addView(slowerBtn, new LinearLayout.LayoutParams(Ui.dp(this, 48), ViewGroup.LayoutParams.WRAP_CONTENT));
-        top.addView(tempoText);
-        top.addView(fasterBtn, new LinearLayout.LayoutParams(Ui.dp(this, 48), ViewGroup.LayoutParams.WRAP_CONTENT));
-        top.addView(metroBtn);
-        top.addView(nextBtn);
-        badge = Ui.text(this, "", 11, true);
-        badge.setPadding(Ui.dp(this, 8), Ui.dp(this, 2), Ui.dp(this, 8), Ui.dp(this, 2));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.leftMargin = Ui.dp(this, 6);
-        top.addView(badge, blp);
-        Button close = Ui.button(this, "✕", v -> confirmExit());
-        close.setContentDescription("Exit session");
-        top.addView(close, new LinearLayout.LayoutParams(Ui.dp(this, 52), ViewGroup.LayoutParams.WRAP_CONTENT));
-        root.addView(top);
-
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout texts = Ui.vertical(this);
-        title = Ui.text(this, "", 18, true);
-        body = Ui.text(this, "", 14, false);
-        feedback = Ui.text(this, "", 14, true);
-        feedback.setPadding(0, Ui.dp(this, 6), 0, 0);
-        options = Ui.vertical(this);
-        checklist = Ui.vertical(this);
-        texts.addView(title);
-        texts.addView(body);
-        texts.addView(feedback);
-        texts.addView(options);
-        texts.addView(checklist);
-        scroll.addView(texts);
-        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-
-        stripScroll = new HorizontalScrollView(this);
+        stripScroll = findViewById(R.id.stripScroll);
         strip = new StepStripView(this);
         stripScroll.addView(strip);
-        root.addView(stripScroll);
 
         piano = new PianoView(this);
         piano.setListener(this);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.15f);
-        plp.topMargin = Ui.dp(this, 4);
-        root.addView(piano, plp);
-        setContentView(root);
+        ((FrameLayout) findViewById(R.id.pianoHolder)).addView(piano, 0,
+                new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        adaptToWindow();
+    }
+
+    @Override
+    public void onConfigurationChanged(@androidx.annotation.NonNull android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        adaptToWindow();
+    }
+
+    /**
+     * Landscape-first, tablet-aware layout: wide windows (e.g. a 13" tab) get a wider keyboard and a session
+     * outline pane; portrait windows (large screens ignore the landscape request on Android 16+) cap the
+     * keyboard height so instructions stay readable.
+     */
+    private void adaptToWindow() {
+        android.content.res.Configuration c = getResources().getConfiguration();
+        boolean portrait = c.screenHeightDp > c.screenWidthDp;
+        updateKeyboardRange(c.screenWidthDp);
+        View holder = findViewById(R.id.pianoHolder);
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) holder.getLayoutParams();
+        if (portrait) {
+            lp.weight = 0;
+            lp.height = Ui.dp(this, Math.min(c.screenHeightDp * 0.36f, 380));
+        } else {
+            lp.weight = 1.1f;
+            lp.height = 0;
+        }
+        holder.setLayoutParams(lp);
+        findViewById(R.id.outlineCard).setVisibility(!free && c.screenWidthDp >= 1000 ? View.VISIBLE : View.GONE);
+        revealCurrentOutlineRow();
+    }
+
+    private void updateKeyboardRange(int widthDp) {
+        // Find-all prompts and scoring use the same fixed set of keys on every device.
+        boolean wide = widthDp >= 840 && (ex == null || ex.kind != Exercise.Kind.FIND);
+        piano.setRange(wide ? Notes.WIDE_LOW : Notes.LOW, wide ? Notes.WIDE_HIGH : Notes.HIGH);
+    }
+
+    private final List<TextView> outlineRows = new ArrayList<>();
+    private final Set<Integer> completed = new HashSet<>();
+
+    private void buildOutline() {
+        LinearLayout outline = findViewById(R.id.outline);
+        for (int i = 0; i < plan.size(); i++) {
+            TextView t = new TextView(this);
+            t.setTextAppearance(R.style.TextAppearance_PT_BodyMedium);
+            t.setText(plan.get(i).title);
+            t.setMinHeight(Ui.dp(this, 40));
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            t.setCompoundDrawablePadding(Ui.dp(this, 12));
+            t.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+            outline.addView(t);
+            outlineRows.add(t);
+        }
+    }
+
+    private void updateOutline() {
+        int onSurface = MaterialColors.getColor(piano, com.google.android.material.R.attr.colorOnSurface);
+        int variant = MaterialColors.getColor(piano, com.google.android.material.R.attr.colorOnSurfaceVariant);
+        int primary = MaterialColors.getColor(piano, androidx.appcompat.R.attr.colorPrimary);
+        for (int i = 0; i < outlineRows.size(); i++) {
+            TextView t = outlineRows.get(i);
+            boolean cur = i == pos, doneRow = completed.contains(i);
+            int icon = doneRow ? R.drawable.ic_check : cur ? R.drawable.ic_play_arrow
+                    : plan.get(i).isAppVerified() ? R.drawable.ic_verified : plan.get(i).kind == Exercise.Kind.REAL ? R.drawable.ic_touch_app : R.drawable.ic_school;
+            t.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+            int col = cur ? primary : doneRow ? onSurface : variant;
+            t.setTextColor(col);
+            androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(t, ColorStateList.valueOf(doneRow ? PianoView.GOOD : col));
+            t.setTypeface(null, cur ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            if (cur) {
+                android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+                g.setCornerRadius(Ui.dp(this, 12));
+                g.setColor(MaterialColors.getColor(piano, com.google.android.material.R.attr.colorSecondaryContainer));
+                t.setBackground(g);
+            } else {
+                t.setBackground(null);
+            }
+            t.setContentDescription((i + 1) + ". " + plan.get(i).title
+                    + (cur ? ", current" : "") + (doneRow ? ", done" : ""));
+        }
+    }
+
+    private void revealCurrentOutlineRow() {
+        if (pos >= outlineRows.size() || findViewById(R.id.outlineCard).getVisibility() != View.VISIBLE) return;
+        TextView row = outlineRows.get(pos);
+        row.post(() -> {
+            if (row.isShown() && pos < outlineRows.size() && outlineRows.get(pos) == row) {
+                row.requestRectangleOnScreen(new android.graphics.Rect(0, 0, row.getWidth(), row.getHeight()), true);
+            }
+        });
+    }
+
+    /** Animated feedback banner: colour + icon + text, never colour alone. */
+    private void feedback(Tone tone, CharSequence text) {
+        if (text == null || text.length() == 0) {
+            feedbackCard.setVisibility(View.GONE);
+            feedbackText.setText("");
+            return;
+        }
+        int bg, fg, icon;
+        switch (tone) {
+            case GOOD:
+                bg = getColor(R.color.successContainer);
+                fg = getColor(R.color.onSuccessContainer);
+                icon = R.drawable.ic_check;
+                break;
+            case BAD:
+                bg = MaterialColors.getColor(feedbackCard, com.google.android.material.R.attr.colorErrorContainer);
+                fg = MaterialColors.getColor(feedbackCard, com.google.android.material.R.attr.colorOnErrorContainer);
+                icon = R.drawable.ic_error_outline;
+                break;
+            case INFO:
+                bg = MaterialColors.getColor(feedbackCard, com.google.android.material.R.attr.colorTertiaryContainer);
+                fg = MaterialColors.getColor(feedbackCard, com.google.android.material.R.attr.colorOnTertiaryContainer);
+                icon = R.drawable.ic_timer;
+                break;
+            default:
+                bg = MaterialColors.getColor(feedbackCard, com.google.android.material.R.attr.colorSurfaceContainerHigh);
+                fg = MaterialColors.getColor(feedbackCard, com.google.android.material.R.attr.colorOnSurface);
+                icon = R.drawable.ic_info;
+        }
+        boolean wasHidden = feedbackCard.getVisibility() != View.VISIBLE;
+        feedbackCard.setCardBackgroundColor(bg);
+        feedbackCard.setStrokeWidth(0);
+        feedbackText.setTextColor(fg);
+        feedbackIcon.setImageResource(icon);
+        feedbackIcon.setImageTintList(ColorStateList.valueOf(fg));
+        feedbackText.setText(text);
+        feedbackCard.setVisibility(View.VISIBLE);
+        if (wasHidden) {
+            feedbackCard.setAlpha(0f);
+            feedbackCard.setTranslationY(Ui.dp(this, 6));
+            feedbackCard.animate().alpha(1f).translationY(0).setDuration(180).start();
+        } else if (tone == Tone.BAD) {
+            feedbackCard.animate().cancel();
+            feedbackCard.setTranslationX(0);
+            feedbackCard.animate().translationX(Ui.dp(this, 5)).setDuration(45)
+                    .withEndAction(() -> feedbackCard.animate().translationX(-Ui.dp(this, 4)).setDuration(60)
+                            .withEndAction(() -> feedbackCard.animate().translationX(0).setDuration(60).start()).start()).start();
+        }
     }
 
     private void showFreePlay() {
         header.setText("Free play");
-        badge.setText("");
+        badge.setVisibility(View.GONE);
+        sessionProgress.setVisibility(View.GONE);
         title.setText("Explore the keyboard");
         body.setText("Play anything. Try the C position, your pieces, or make up a tune. Use the metronome to practise steady time.");
         listenBtn.setVisibility(View.GONE);
-        startBtn.setText("Names on/off");
+        startBtn.setText("Note names");
+        startBtn.setIconResource(R.drawable.ic_music_note);
         startBtn.setOnClickListener(v -> {
             piano.setShowNames(!piano.isShowingNames());
+            Haptics.tick(v);
         });
+        metroBpm = 72;
         nextBtn.setText("Done");
+        nextBtn.setIconResource(R.drawable.ic_check);
         nextBtn.setOnClickListener(v -> finish());
         stripScroll.setVisibility(View.GONE);
         updateTempoText();
@@ -205,6 +361,7 @@ public final class LessonActivity extends Activity implements PianoView.Listener
         stopAll();
         pos = i;
         ex = plan.get(i);
+        updateKeyboardRange(getResources().getConfiguration().screenWidthDp);
         firstScore = null;
         done = false;
         checker = null;
@@ -214,19 +371,26 @@ public final class LessonActivity extends Activity implements PianoView.Listener
         taps.clear();
 
         header.setText((lessonDay > 0 ? "Day " + lessonDay : "Review & mix") + "  ·  " + (i + 1) + " of " + plan.size());
-        if (ex.kind == Exercise.Kind.INFO) setBadge("LEARN", Color.GRAY);
-        else if (ex.isAppVerified()) setBadge("APP-CHECKED", PianoView.GOOD);
-        else setBadge("SELF-CHECK", PianoView.LH);
-        title.setText(ex.title + (ex.recall ? "  (from memory)" : ""));
+        sessionProgress.setProgressCompat(Math.round(1000f * i / plan.size()), true);
+        updateOutline();
+        revealCurrentOutlineRow();
+        if (ex.kind == Exercise.Kind.INFO) setBadge("Learn", R.drawable.ic_school, Tone.NEUTRAL);
+        else if (ex.isAppVerified()) setBadge("App-checked", R.drawable.ic_verified, Tone.GOOD);
+        else setBadge("Self-check", R.drawable.ic_touch_app, Tone.INFO);
+        title.setText(ex.title + (ex.recall && !ex.title.toLowerCase(java.util.Locale.ROOT).contains("memory") ? " · from memory" : ""));
         body.setText(ex.text);
-        feedback.setText("");
-        feedback.setTextColor(body.getCurrentTextColor());
+        feedback(Tone.NEUTRAL, "");
+        View texts = findViewById(R.id.texts);
+        texts.setAlpha(0f);
+        texts.setTranslationX(Ui.dp(this, 20));
+        texts.animate().alpha(1f).translationX(0).setDuration(240).start();
+        ((androidx.core.widget.NestedScrollView) findViewById(R.id.textScroll)).scrollTo(0, 0);
         options.removeAllViews();
         checklist.removeAllViews();
         piano.clearMarks();
         piano.clearTargets();
         piano.setShowNames(ex.kind == Exercise.Kind.INFO || ex.kind == Exercise.Kind.TAP_BEAT || ex.showLabels);
-        piano.setVisibility(ex.kind == Exercise.Kind.QUIZ || ex.kind == Exercise.Kind.REAL ? View.GONE : View.VISIBLE);
+        findViewById(R.id.pianoHolder).setVisibility(ex.kind == Exercise.Kind.QUIZ || ex.kind == Exercise.Kind.REAL ? View.GONE : View.VISIBLE);
 
         boolean hasSteps = ex.steps != null;
         stripScroll.setVisibility(hasSteps ? View.VISIBLE : View.GONE);
@@ -241,15 +405,16 @@ public final class LessonActivity extends Activity implements PianoView.Listener
         metroBtn.setVisibility(showMetro ? View.VISIBLE : View.GONE);
         slowerBtn.setVisibility(showMetro ? View.VISIBLE : View.GONE);
         fasterBtn.setVisibility(showMetro ? View.VISIBLE : View.GONE);
-        tempoText.setVisibility(View.GONE);
-        nextBtn.setText(i == plan.size() - 1 ? "Finish" : "Next →");
+        tempoBox.setVisibility(View.GONE);
+        startBtn.setIconResource(R.drawable.ic_play_arrow);
+        nextBtn.setText(i == plan.size() - 1 ? "Finish" : getString(R.string.next));
 
         switch (ex.kind) {
             case INFO:
                 done = true;
                 break;
             case FIND:
-                feedback.setText("Found 0 of " + ex.targets.length);
+                feedback(Tone.NEUTRAL, "Found 0 of " + ex.targets.length);
                 break;
             case QUIZ:
                 buildQuiz();
@@ -257,9 +422,8 @@ public final class LessonActivity extends Activity implements PianoView.Listener
             case PLAY:
                 if (ex.timed) {
                     startBtn.setVisibility(View.VISIBLE);
-                    startBtn.setText("▶ Start");
-                    tempoText.setVisibility(View.VISIBLE);
-                    tempoText.setText(progress.tempoFor(ex) + " BPM  (goal " + ex.targetBpm + ")");
+                    startBtn.setText(R.string.start);
+                    showTempo(progress.tempoFor(ex), "goal " + ex.targetBpm);
                     if (!ex.recall) piano.setTargets(ex.steps.get(0));
                 } else {
                     beginUntimed();
@@ -267,13 +431,11 @@ public final class LessonActivity extends Activity implements PianoView.Listener
                 break;
             case TAP_BEAT:
                 startBtn.setVisibility(View.VISIBLE);
-                startBtn.setText("Start");
-                tempoText.setVisibility(View.VISIBLE);
-                tempoText.setText(ex.startBpm + " BPM");
+                startBtn.setText(R.string.start);
+                showTempo(ex.startBpm, "BPM");
                 break;
             case REAL:
                 metroBpm = ex.startBpm;
-                tempoText.setVisibility(View.VISIBLE);
                 updateTempoText();
                 buildReal();
                 break;
@@ -281,16 +443,37 @@ public final class LessonActivity extends Activity implements PianoView.Listener
         refreshNext();
     }
 
-    private void setBadge(String s, int color) {
+    private void setBadge(String s, int icon, Tone tone) {
+        int bg, fg;
+        if (tone == Tone.GOOD) {
+            bg = getColor(R.color.successContainer);
+            fg = getColor(R.color.onSuccessContainer);
+        } else if (tone == Tone.INFO) {
+            bg = MaterialColors.getColor(badge, com.google.android.material.R.attr.colorTertiaryContainer);
+            fg = MaterialColors.getColor(badge, com.google.android.material.R.attr.colorOnTertiaryContainer);
+        } else {
+            bg = MaterialColors.getColor(badge, com.google.android.material.R.attr.colorSecondaryContainer);
+            fg = MaterialColors.getColor(badge, com.google.android.material.R.attr.colorOnSecondaryContainer);
+        }
         badge.setText(s);
-        badge.setTextColor(Color.WHITE);
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(color);
-        bg.setCornerRadius(Ui.dp(this, 10));
-        badge.setBackground(bg);
+        badge.setTextColor(fg);
+        badge.setBackgroundTintList(ColorStateList.valueOf(bg));
+        badge.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+        badge.setCompoundDrawableTintList(ColorStateList.valueOf(fg));
+    }
+
+    private void showTempo(int bpm, String caption) {
+        tempoBox.setVisibility(View.VISIBLE);
+        tempoText.setText(String.valueOf(bpm));
+        tempoGoal.setText(caption);
+        tempoBox.setContentDescription(bpm + " beats per minute, " + caption);
     }
 
     private void refreshNext() {
+        if (done && !free && !completed.contains(pos)) {
+            completed.add(pos);
+            updateOutline();
+        }
         nextBtn.setEnabled(done && !running);
     }
 
@@ -356,17 +539,19 @@ public final class LessonActivity extends Activity implements PianoView.Listener
         for (int t : ex.targets) if (t == midi) isTarget = true;
         if (isTarget) {
             if (found.add(midi)) piano.mark(midi, PianoView.GOOD);
-            feedback.setText("Yes — " + Notes.name(midi) + ". Found " + found.size() + " of " + ex.targets.length);
+            feedback(Tone.GOOD, "Yes — " + Notes.name(midi) + ". Found " + found.size() + " of " + ex.targets.length);
             if (found.size() == ex.targets.length) {
                 double s = (double) ex.targets.length / (ex.targets.length + findErrors);
-                feedback.setText("All found! Accuracy " + Ui.pct(s) + (findErrors == 0 ? " — perfect." : " (" + findErrors + " wrong tap" + (findErrors == 1 ? "" : "s") + ")."));
+                feedback(Tone.GOOD, "All found! Accuracy " + Ui.pct(s) + (findErrors == 0 ? " — perfect." : " (" + findErrors + " wrong tap" + (findErrors == 1 ? "" : "s") + ")."));
+                Haptics.confirm(piano);
                 scored(s, 0);
             }
         } else {
             findErrors++;
             piano.flash(midi, PianoView.BAD);
             String want = Notes.letter(ex.targets[0]);
-            feedback.setText("That's " + Notes.letter(midi) + ", not " + want + ". Hint: " + hintFor(want));
+            Haptics.reject(piano);
+            feedback(Tone.BAD, "That's " + Notes.letter(midi) + ", not " + want + ". " + hintFor(want));
         }
     }
 
@@ -387,21 +572,32 @@ public final class LessonActivity extends Activity implements PianoView.Listener
     private void buildQuiz() {
         for (int i = 0; i < ex.options.length; i++) {
             final int choice = i;
-            Button b = Ui.button(this, ex.options[i], null);
+            MaterialButton b = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            b.setText(ex.options[i]);
+            b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            b.setMinHeight(Ui.dp(this, 52));
+            b.setAllCaps(false);
             b.setOnClickListener(v -> {
                 boolean right = choice == ex.answer;
                 if (firstScore == null) scored(right ? 1.0 : 0.0, 0);
                 if (right) {
-                    feedback.setText("Correct! " + ex.explanation);
-                    feedback.setTextColor(PianoView.GOOD);
-                    for (int k = 0; k < options.getChildCount(); k++) options.getChildAt(k).setEnabled(false);
+                    Haptics.confirm(v);
+                    feedback(Tone.GOOD, "Correct! " + ex.explanation);
+                    b.setIconResource(R.drawable.ic_check);
+                    b.setStrokeColor(ColorStateList.valueOf(PianoView.GOOD));
+                    b.setIconTint(ColorStateList.valueOf(PianoView.GOOD));
+                    for (int k = 0; k < options.getChildCount(); k++) options.getChildAt(k).setEnabled(k == choice);
+                    b.setClickable(false);
                 } else {
-                    feedback.setText("Not quite — try again.");
-                    feedback.setTextColor(PianoView.BAD);
+                    Haptics.reject(v);
+                    feedback(Tone.BAD, "Not quite — try again.");
+                    b.setIconResource(R.drawable.ic_close);
                     b.setEnabled(false);
                 }
             });
-            options.addView(b);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = Ui.dp(this, 4);
+            options.addView(b, lp);
         }
     }
 
@@ -434,30 +630,30 @@ public final class LessonActivity extends Activity implements PianoView.Listener
         switch (r) {
             case WRONG:
                 piano.flash(midi, PianoView.BAD);
-                feedback.setTextColor(PianoView.BAD);
-                feedback.setText(checker.feedback() + (ex.recall && checker.errorsOnStep() >= 2 ? " (Hint shown.)" : ""));
+                Haptics.reject(piano);
+                feedback(Tone.BAD, checker.feedback() + (ex.recall && checker.errorsOnStep() >= 2 ? " (Hint shown.)" : ""));
                 break;
             case CORRECT_PARTIAL:
                 piano.flash(midi, PianoView.GOOD);
-                feedback.setTextColor(PianoView.GOOD);
-                feedback.setText(checker.feedback());
+                feedback(Tone.GOOD, checker.feedback());
                 break;
             case STEP_DONE:
                 piano.flash(midi, PianoView.GOOD);
-                feedback.setText("");
+                if (feedbackCard.getVisibility() == View.VISIBLE) feedback(Tone.GOOD, "Good — keep going.");
                 break;
             case COMPLETE:
                 piano.flash(midi, PianoView.GOOD);
                 double s = checker.score();
-                feedback.setTextColor(s >= 0.85 ? PianoView.GOOD : body.getCurrentTextColor());
-                feedback.setText("Complete! Accuracy " + Ui.pct(s) + " (" + checker.errors() + " wrong note" + (checker.errors() == 1 ? "" : "s") + "). "
+                Haptics.confirm(piano);
+                feedback(s >= 0.85 ? Tone.GOOD : Tone.NEUTRAL, "Complete! Accuracy " + Ui.pct(s) + " (" + checker.errors() + " wrong note" + (checker.errors() == 1 ? "" : "s") + "). "
                         + (s >= 0.85 ? "Solid." : "Try once more for a cleaner run — or move on."));
                 scored(s, 0);
                 startBtn.setVisibility(View.VISIBLE);
-                startBtn.setText("↻ Again");
+                startBtn.setText("Again");
+                startBtn.setIconResource(R.drawable.ic_replay);
                 startBtn.setOnClickListener(v -> {
                     startBtn.setOnClickListener(x -> start());
-                    feedback.setText("");
+                    feedback(Tone.NEUTRAL, "");
                     beginUntimed();
                 });
                 break;
@@ -481,22 +677,22 @@ public final class LessonActivity extends Activity implements PianoView.Listener
         running = true;
         refreshNext();
         startBtn.setEnabled(false);
-        feedback.setTextColor(body.getCurrentTextColor());
-        feedback.setText("Listen to the count-in… 1  2  3  4");
+        feedback(Tone.INFO, "Listen to the count-in… 1  2  3  4");
         long startAt = SystemClock.uptimeMillis() + 400;
         t0 = startAt + 4 * beat;
         for (int i = 0; i < 4; i++) {
             final int n = i;
             handler.postAtTime(() -> {
                 synth.click(n == 0);
-                feedback.setText("Count-in: " + (n + 1));
+                Haptics.tick(piano);
+                feedback(Tone.INFO, "Count-in: " + (n + 1));
             }, startAt + i * beat);
         }
         for (int k = 0; k < beats; k++) {
             final int n = k;
             handler.postAtTime(() -> {
                 synth.click(n % 4 == 0);
-                if (n == 0) feedback.setText(ex.kind == Exercise.Kind.TAP_BEAT ? "Tap with the clicks!" : "Play!");
+                if (n == 0) feedback(Tone.INFO, ex.kind == Exercise.Kind.TAP_BEAT ? "Tap with the clicks!" : "Play!");
             }, t0 + k * beat);
         }
         if (ex.kind == Exercise.Kind.PLAY) {
@@ -517,7 +713,8 @@ public final class LessonActivity extends Activity implements PianoView.Listener
     private void finishTimed() {
         running = false;
         startBtn.setEnabled(true);
-        startBtn.setText("↻ Again");
+        startBtn.setText("Again");
+        startBtn.setIconResource(R.drawable.ic_replay);
         strip.setCurrent(-1);
         piano.clearTargets();
         if (ex.kind == Exercise.Kind.TAP_BEAT) {
@@ -525,11 +722,13 @@ public final class LessonActivity extends Activity implements PianoView.Listener
             String extra = "";
             if (r.calibrationUsable) {
                 progress.latencyMs = r.medianOffsetMs;
-                extra = " Timing calibrated: this device adds about " + r.medianOffsetMs + " ms, which future scores will allow for.";
+                extra = r.medianOffsetMs >= 0
+                        ? " Timing calibrated: your taps land about " + r.medianOffsetMs + " ms late on this device. Future scores will allow for that."
+                        : " Timing calibrated: your taps land about " + (-r.medianOffsetMs) + " ms early on this device. Future scores will allow for that.";
             } else if (firstScore == null) {
                 extra = " Try again for a steadier run so the app can calibrate your device's delay.";
             }
-            feedback.setText(r.feedback + extra);
+            feedback(r.score >= 0.85 ? Tone.GOOD : Tone.NEUTRAL, r.feedback + extra);
             scored(r.score, runBpm);
         } else {
             TimedEvaluator.Report r = TimedEvaluator.evaluate(ex.steps, runBpm, played);
@@ -542,9 +741,10 @@ public final class LessonActivity extends Activity implements PianoView.Listener
                     : ladder.bpm < runBpm ? "Slowing to " + ladder.bpm + " BPM so you can play it accurately."
                     : r.score >= TempoLadder.ADVANCE && runBpm < ex.targetBpm ? "One more accurate run to speed up."
                     : runBpm >= ex.targetBpm && r.score >= TempoLadder.ADVANCE ? "Goal tempo reached!" : "";
-            feedback.setTextColor(r.score >= 0.85 ? PianoView.GOOD : body.getCurrentTextColor());
-            feedback.setText("Score " + Ui.pct(r.score) + " at " + runBpm + " BPM. " + r.feedback + " " + tempoMsg);
-            tempoText.setText(ladder.bpm + " BPM  (goal " + ex.targetBpm + ")");
+            if (r.score >= 0.85) Haptics.confirm(piano);
+            feedback(r.score >= 0.85 ? Tone.GOOD : r.score < 0.6 ? Tone.BAD : Tone.NEUTRAL,
+                    "Score " + Ui.pct(r.score) + " at " + runBpm + " BPM. " + r.feedback + " " + tempoMsg);
+            showTempo(ladder.bpm, "goal " + ex.targetBpm);
             if (!ex.recall) piano.setTargets(ex.steps.get(0));
             scored(r.score, runBpm);
         }
@@ -579,39 +779,49 @@ public final class LessonActivity extends Activity implements PianoView.Listener
     // ---------- REAL (self-check) ----------
 
     private void buildReal() {
-        TextView hint = Ui.text(this, "\nCheck what you actually did, then rate it honestly. Self-ratings are kept separate "
-                + "from app-checked scores.", 13, false);
+        TextView hint = Ui.body(this, "Tick what you actually did, then rate it honestly. Self-ratings are kept separate from app-checked scores.");
+        hint.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 4));
         checklist.addView(hint);
         for (String item : ex.checklist) {
-            CheckBox cb = new CheckBox(this);
+            MaterialCheckBox cb = new MaterialCheckBox(this);
             cb.setText(item);
+            cb.setMinHeight(Ui.dp(this, 48));
+            cb.setOnCheckedChangeListener((v, on) -> Haptics.tick(v));
             checklist.addView(cb);
         }
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        String[] labels = {"Solid", "Some slips", "Struggled", "Skip (no keyboard)"};
+        String[] labels = {"Solid", "Some slips", "Struggled", "Skip — no keyboard"};
         double[] values = {1.0, 0.7, 0.4, -1};
         for (int i = 0; i < labels.length; i++) {
             final double v = values[i];
             final String label = labels[i];
-            row.addView(Ui.button(this, labels[i], x -> {
+            MaterialButton b = new MaterialButton(this, null, i == 3 ? android.R.attr.borderlessButtonStyle
+                    : com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            b.setText(label);
+            b.setOnClickListener(x -> {
                 stopMetronome();
                 int checked = 0;
                 for (int k = 0; k < checklist.getChildCount(); k++) {
                     View c = checklist.getChildAt(k);
-                    if (c instanceof CheckBox && ((CheckBox) c).isChecked()) checked++;
+                    if (c instanceof MaterialCheckBox && ((MaterialCheckBox) c).isChecked()) checked++;
                 }
+                Haptics.confirm(x);
                 if (v < 0) {
-                    feedback.setText("Skipped — try it next time you're at a keyboard.");
+                    feedback(Tone.NEUTRAL, "Skipped — try it next time you're at a keyboard.");
                     done = true;
                     refreshNext();
                 } else {
-                    feedback.setText("Self-check recorded: " + label + " (" + checked + "/" + ex.checklist.length + " items ticked).");
+                    feedback(Tone.INFO, "Self-check recorded: " + label + " (" + checked + "/" + ex.checklist.length + " items ticked).");
                     scored(v, metroBpm);
                 }
-            }));
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(Ui.dp(this, 8));
+            row.addView(b, lp);
         }
         HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
         hs.addView(row);
         checklist.addView(hs);
     }
@@ -620,7 +830,8 @@ public final class LessonActivity extends Activity implements PianoView.Listener
         if (metronomeOn) stopMetronome();
         else {
             metronomeOn = true;
-            metroBtn.setText("Stop metronome");
+            metroBtn.setText("Stop");
+            metroBtn.setIconResource(R.drawable.ic_pause);
             tick(SystemClock.uptimeMillis() + 100, 0);
         }
     }
@@ -629,23 +840,28 @@ public final class LessonActivity extends Activity implements PianoView.Listener
         handler.postAtTime(() -> {
             if (!metronomeOn) return;
             synth.click(n % 4 == 0);
+            if (n % 4 == 0) tempoBox.animate().scaleX(1.12f).scaleY(1.12f).setDuration(70)
+                    .withEndAction(() -> tempoBox.animate().scaleX(1f).scaleY(1f).setDuration(120).start()).start();
             tick(at + TimedEvaluator.beatMs(metroBpm), n + 1);
         }, at);
     }
 
     private void stopMetronome() {
         metronomeOn = false;
-        if (metroBtn != null) metroBtn.setText("Metronome");
+        if (metroBtn != null) {
+            metroBtn.setText(R.string.metronome);
+            metroBtn.setIconResource(R.drawable.ic_timer);
+        }
     }
 
     private void changeMetro(int d) {
         metroBpm = Math.max(40, Math.min(160, metroBpm + d));
+        Haptics.tick(tempoBox);
         updateTempoText();
     }
 
     private void updateTempoText() {
-        tempoText.setVisibility(View.VISIBLE);
-        tempoText.setText(metroBpm + " BPM");
+        showTempo(metroBpm, "BPM");
     }
 
     private void stopAll() {
@@ -662,7 +878,7 @@ public final class LessonActivity extends Activity implements PianoView.Listener
             finish();
             return;
         }
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle("Leave this session?")
                 .setMessage("Scores so far are saved, but the session won't count as complete and review scheduling won't update.")
                 .setPositiveButton("Leave", (d, w) -> finish())
@@ -671,19 +887,17 @@ public final class LessonActivity extends Activity implements PianoView.Listener
     }
 
     private void finishSession() {
-        StringBuilder sb = new StringBuilder();
+        stopAll();
         double vAvg = avg(verified);
         double sAvg = avg(selfChecked);
-        sb.append("App-checked: ").append(verified.size()).append(" tasks, average ").append(Ui.pct(vAvg)).append('\n');
-        sb.append("Self-checked: ").append(selfChecked.size()).append(selfChecked.isEmpty() ? "" : ", average " + Ui.pct(sAvg)).append("\n\n");
-
         Lesson lesson = curriculum.lesson(lessonDay);
         if (lesson != null) {
             for (String s : lesson.newSkills) if (!skillScores.containsKey(s) && !progress.skills.containsKey(s)) {
                 progress.skills.put(s, ReviewScheduler.introduce(today));
             }
         }
-        sb.append("Next reviews:\n");
+        LinearLayout reviews = findViewById(R.id.sumReviews);
+        reviews.removeAllViews();
         for (Map.Entry<String, List<Double>> e : skillScores.entrySet()) {
             ReviewScheduler.SkillState st = progress.skills.get(e.getKey());
             double a = avg(e.getValue());
@@ -691,9 +905,9 @@ public final class LessonActivity extends Activity implements PianoView.Listener
             st = st == null ? ReviewScheduler.introduce(today) : ReviewScheduler.update(st, a, today);
             progress.skills.put(e.getKey(), st);
             long in = st.dueDay - today;
-            sb.append("• ").append(Curriculum.skillName(e.getKey())).append(": ").append(Ui.pct(a))
-                    .append(" → review ").append(in == 1 ? "tomorrow" : "in " + in + " days").append('\n');
+            Ui.row(this, reviews, Curriculum.skillName(e.getKey()) + " · " + Ui.pct(a), in == 1 ? "Tomorrow" : "In " + in + " days");
         }
+        if (skillScores.isEmpty()) reviews.addView(Ui.body(this, "New skills from today come back tomorrow."));
         if (lessonDay > progress.lessonsCompleted) {
             progress.lessonsCompleted = lessonDay;
             progress.lastLessonEpochDay = today;
@@ -701,28 +915,45 @@ public final class LessonActivity extends Activity implements PianoView.Listener
         progress.history.add(new Progress.Session(today, lessonDay, vAvg, verified.size(), sAvg, selfChecked.size()));
         Store.save(this, progress);
 
-        EditText plan = new EditText(this);
-        plan.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        plan.setHint("e.g. After breakfast, on the sofa, 10 minutes");
-        plan.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI | android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        sessionProgress.setProgressCompat(1000, true);
+        ((TextView) findViewById(R.id.sumTitle)).setText(lessonDay > 0 ? "Day " + lessonDay + " complete" : "Review complete");
+        ((TextView) findViewById(R.id.sumBody)).setText(vAvg >= 0.85 ? "Excellent, accurate work. Tomorrow's review will lock it in."
+                : "Good session. Mistakes now are what make tomorrow's review stick.");
+        LinearLayout rings = findViewById(R.id.rings);
+        rings.removeAllViews();
+        ScoreRingView r1 = new ScoreRingView(this);
+        r1.setScore((float) vAvg, "App-checked · " + verified.size(), PianoView.RH);
+        rings.addView(r1);
+        if (!selfChecked.isEmpty()) {
+            ScoreRingView r2 = new ScoreRingView(this);
+            r2.setScore((float) sAvg, "Self-checked · " + selfChecked.size(), getColor(R.color.brass));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginStart(Ui.dp(this, 24));
+            rings.addView(r2, lp);
+        }
+        TextInputEditText plan = findViewById(R.id.planInput);
         plan.setText(progress.practicePlan);
-        LinearLayout box = Ui.vertical(this);
-        int p = Ui.dp(this, 20);
-        box.setPadding(p, 0, p, 0);
-        box.addView(Ui.text(this, sb.toString() + "\nWhen and where will you do your next short session?", 14, false));
-        box.addView(plan);
-        ScrollView sv = new ScrollView(this);
-        sv.addView(box);
-        new AlertDialog.Builder(this)
-                .setTitle(lessonDay > 0 ? "Day " + lessonDay + " complete" : "Review complete")
-                .setView(sv)
-                .setCancelable(false)
-                .setPositiveButton("Save & close", (d, w) -> {
-                    progress.practicePlan = plan.getText().toString().trim();
-                    Store.save(this, progress);
-                    finish();
-                })
-                .show();
+        findViewById(R.id.sumDone).setOnClickListener(v -> saveSummaryAndFinish());
+
+        View summary = findViewById(R.id.summary);
+        findViewById(R.id.root).setVisibility(View.GONE);
+        summary.setVisibility(View.VISIBLE);
+        summary.setAlpha(0f);
+        summary.animate().alpha(1f).setDuration(300).start();
+        View trophy = findViewById(R.id.trophy);
+        trophy.setScaleX(0.4f);
+        trophy.setScaleY(0.4f);
+        trophy.animate().scaleX(1f).scaleY(1f).setStartDelay(150).setDuration(450)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f)).start();
+        Haptics.confirm(summary);
+        summary.announceForAccessibility(((TextView) findViewById(R.id.sumTitle)).getText());
+    }
+
+    private void saveSummaryAndFinish() {
+        TextInputEditText plan = findViewById(R.id.planInput);
+        progress.practicePlan = plan.getText() == null ? "" : plan.getText().toString().trim();
+        Store.save(this, progress);
+        finish();
     }
 
     private static double avg(List<Double> l) {

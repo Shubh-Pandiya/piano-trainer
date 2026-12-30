@@ -1,5 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="android:Theme.DeviceDefault.Light.NoActionBar">
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+    <style name="Base.Theme.PianoTrainer" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/md_primary</item>
+        <item name="colorOnPrimary">@color/md_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/md_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/md_onPrimaryContainer</item>
+        <item name="colorSecondary">@color/md_secondary</item>
+        <item name="colorOnSecondary">@color/md_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/md_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/md_onSecondaryContainer</item>
+        <item name="colorTertiary">@color/md_tertiary</item>
+        <item name="colorOnTertiary">@color/md_onTertiary</item>
+        <item name="colorTertiaryContainer">@color/md_tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/md_onTertiaryContainer</item>
+        <item name="colorError">@color/md_error</item>
+        <item name="colorOnError">@color/md_onError</item>
+        <item name="colorErrorContainer">@color/md_errorContainer</item>
+        <item name="colorOnErrorContainer">@color/md_onErrorContainer</item>
+        <item name="android:colorBackground">@color/md_surface</item>
+        <item name="colorOnBackground">@color/md_onSurface</item>
+        <item name="colorSurface">@color/md_surface</item>
+        <item name="colorOnSurface">@color/md_onSurface</item>
+        <item name="colorSurfaceVariant">@color/md_surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/md_onSurfaceVariant</item>
+        <item name="colorOutline">@color/md_outline</item>
+        <item name="colorOutlineVariant">@color/md_outlineVariant</item>
+        <item name="colorSurfaceContainerLowest">@color/md_surfaceContainerLowest</item>
+        <item name="colorSurfaceContainerLow">@color/md_surfaceContainerLow</item>
+        <item name="colorSurfaceContainer">@color/md_surfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/md_surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/md_surfaceContainerHighest</item>
+        <item name="colorSurfaceDim">@color/md_surfaceDim</item>
+        <item name="colorSurfaceBright">@color/md_surfaceBright</item>
+        <item name="colorSurfaceInverse">@color/md_inverseSurface</item>
+        <item name="colorOnSurfaceInverse">@color/md_inverseOnSurface</item>
+        <item name="colorPrimaryInverse">@color/md_inversePrimary</item>
+
+        <item name="android:textAppearance">@style/TextAppearance.PT.BodyMedium</item>
+        <item name="android:textAppearanceSmall">@style/TextAppearance.PT.BodySmall</item>
+        <item name="android:textAppearanceMedium">@style/TextAppearance.PT.BodyLarge</item>
+        <item name="android:textAppearanceLarge">@style/TextAppearance.PT.TitleLarge</item>
+        <item name="android:textAppearanceListItem">@style/TextAppearance.PT.BodyLarge</item>
+        <item name="textAppearanceDisplaySmall">@style/TextAppearance.PT.DisplaySmall</item>
+        <item name="textAppearanceHeadlineLarge">@style/TextAppearance.PT.HeadlineLarge</item>
+        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.PT.HeadlineMedium</item>
+        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.PT.HeadlineSmall</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.PT.TitleLarge</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.PT.TitleMedium</item>
+        <item name="textAppearanceTitleSmall">@style/TextAppearance.PT.TitleSmall</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.PT.BodyLarge</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.PT.BodyMedium</item>
+        <item name="textAppearanceBodySmall">@style/TextAppearance.PT.BodySmall</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.PT.LabelLarge</item>
+        <item name="textAppearanceLabelMedium">@style/TextAppearance.PT.LabelMedium</item>
+        <item name="textAppearanceLabelSmall">@style/TextAppearance.PT.LabelSmall</item>
+
+        <item name="shapeAppearanceCornerSmall">@style/Shape.PT.Small</item>
+        <item name="shapeAppearanceCornerMedium">@style/Shape.PT.Medium</item>
+        <item name="shapeAppearanceCornerLarge">@style/Shape.PT.Large</item>
+        <item name="shapeAppearanceCornerExtraLarge">@style/Shape.PT.ExtraLarge</item>
+
+        <item name="materialCardViewStyle">@style/Widget.PT.Card</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_bars</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Theme.PianoTrainer" parent="Base.Theme.PianoTrainer" />
+
+    <style name="Shape.PT.Small" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">12dp</item>
+    </style>
+    <style name="Shape.PT.Medium" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">16dp</item>
+    </style>
+    <style name="Shape.PT.Large" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">24dp</item>
+    </style>
+    <style name="Shape.PT.ExtraLarge" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">32dp</item>
+    </style>
+
+    <style name="Widget.PT.Card" parent="Widget.Material3.CardView.Filled">
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainerLow</item>
+        <item name="shapeAppearance">@style/Shape.PT.Large</item>
+        <item name="contentPadding">20dp</item>
+    </style>
+    <style name="Widget.PT.Card.High" parent="Widget.PT.Card">
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainerHigh</item>
+    </style>
+    <style name="Widget.PT.Button.Large" parent="Widget.Material3.Button">
+        <item name="android:minHeight">56dp</item>
+        <item name="android:textAppearance">@style/TextAppearance.PT.LabelLarge</item>
+        <item name="android:textSize">16sp</item>
+        <item name="iconGravity">textStart</item>
     </style>
 </resources>

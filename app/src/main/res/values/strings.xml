@@ -1,3 +1,18 @@
 <resources>
     <string name="app_name">Piano Trainer</string>
+    <string name="home_title">Your practice</string>
+    <string name="settings">Settings</string>
+    <string name="review">Review</string>
+    <string name="review_mix">Review &amp; mix</string>
+    <string name="start">Start</string>
+    <string name="your_plan">Your practice plan</string>
+    <string name="tools">Practice tools</string>
+    <string name="close_session">Exit session</string>
+    <string name="listen">Listen</string>
+    <string name="next">Next</string>
+    <string name="metronome">Metronome</string>
+    <string name="slower">Slower</string>
+    <string name="faster">Faster</string>
+    <string name="tuning">Tuning the piano…</string>
+    <string name="back">Back</string>
 </resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Brass progress ring (about 300 degrees): learning that keeps building -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4.2" android:strokeLineCap="round"
+        android:pathData="M54,27A27,27 0,1 1,30.6 40.5" />
+    <path android:fillColor="#FFFFFF" android:pathData="M40,42h8.6v24.5a1.8,1.8 0,0 1,-1.8 1.8h-5a1.8,1.8 0,0 1,-1.8 -1.8z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M49.7,42h8.6v24.5a1.8,1.8 0,0 1,-1.8 1.8h-5a1.8,1.8 0,0 1,-1.8 -1.8z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M59.4,42h8.6v24.5a1.8,1.8 0,0 1,-1.8 1.8h-5a1.8,1.8 0,0 1,-1.8 -1.8z" />
+</vector>

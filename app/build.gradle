@@ -13,7 +13,7 @@ if (signingPropsFile.exists()) {
 
 android {
     namespace = 'com.shubh.pianotrainer'
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = 'com.shubh.pianotrainer'
@@ -26,6 +26,10 @@ android {
 
     buildFeatures {
         buildConfig = true
+    }
+
+    sourceSets {
+        main.assets.srcDir(rootProject.file('licenses'))
     }
 
     signingConfigs {
@@ -63,5 +67,9 @@ android {
 }
 
 dependencies {
+    implementation 'com.google.android.material:material:1.14.0'
+    implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation 'androidx.core:core:1.20.0'
+    implementation 'androidx.customview:customview:1.2.0'
     testImplementation 'junit:junit:4.13.2'
 }
