@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Used only for the optional, user-configured update check against a private GitHub release. -->
+    <!-- Used only for the update check against this app's public GitHub releases. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets the app hand a verified update APK to Android's installer, which always asks the user to confirm. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

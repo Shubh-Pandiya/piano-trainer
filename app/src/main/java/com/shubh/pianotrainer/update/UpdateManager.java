@@ -24,7 +24,10 @@ import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Optional update check against the private GitHub repository's latest release. Installation always needs user confirmation. */
+/**
+ * Update check against the public GitHub repository's latest release. Works without a token; an optional saved token is
+ * sent only to api.github.com (e.g. for a higher rate limit). Installation always needs user confirmation.
+ */
 public final class UpdateManager {
     private static final String PREFS = "update_state";
 
@@ -59,14 +62,14 @@ public final class UpdateManager {
         }
     }
 
-    /** True when an update check can run: a token is saved on this device (or a debug-build test hook is set). */
+    /** Update checks are on by default: the release repository is public, so no token is needed. */
     public static boolean canCheck(Context c) {
-        return TokenVault.has(c) || DebugHooks.fakeUpdate(c, installedVersionCode(c)) != null;
+        return UpdatePolicy.isValidRepo(BuildConfig.UPDATE_REPO);
     }
 
     /**
      * Foreground check on launch / return to the app, throttled by {@link UpdateSchedule#FOREGROUND_INTERVAL_MS}.
-     * Silent: errors are only shown when the user checks manually in Settings. Without a token nothing happens.
+     * Silent: errors (offline, GitHub rate limit) are only shown when the user checks manually in Settings.
      */
     public static void checkIfDue(Activity a, Runnable onDone) {
         Context c = a.getApplicationContext();
@@ -100,9 +103,16 @@ public final class UpdateManager {
     }
 
     private static Available checkGitHub(Context c, long current) throws Exception {
+        String latest = UpdatePolicy.latestReleaseUrl(BuildConfig.UPDATE_REPO);
         String token = TokenVault.load(c);
-        if (token == null) throw new IOException("No access token saved on this phone.");
-        JSONObject rel = new JSONObject(SafeHttp.getJson(UpdatePolicy.latestReleaseUrl(BuildConfig.UPDATE_REPO), token));
+        String json;
+        try {
+            json = SafeHttp.getJson(latest, token);
+        } catch (SafeHttp.HttpException e) {
+            if (token == null || e.code != 401) throw e;
+            json = SafeHttp.getJson(latest, null); // expired or revoked optional token: the public repo still works without it
+        }
+        JSONObject rel = new JSONObject(json);
         JSONArray assets = rel.optJSONArray("assets");
         Available best = null;
         for (int i = 0; assets != null && i < assets.length(); i++) {
@@ -151,6 +161,11 @@ public final class UpdateManager {
         return new Available(p.getString("avName", "?"), code, url, p.getLong("avSize", -1), p.getString("avNotes", ""));
     }
 
+    /** True when GitHub refused because of its hourly rate limit; callers stay quiet and try later. */
+    public static boolean isRateLimited(Exception e) {
+        return e instanceof SafeHttp.HttpException && ((SafeHttp.HttpException) e).rateLimited;
+    }
+
     static File apkFile(Context c) {
         File dir = new File(c.getFilesDir(), "updates");
         //noinspection ResultOfMethodCallIgnored
@@ -160,9 +175,13 @@ public final class UpdateManager {
 
     public static File download(Context c, Available a, ProgressListener l) throws Exception {
         String token = TokenVault.load(c);
-        if (token == null) throw new IOException("No access token saved on this phone.");
         File f = apkFile(c);
-        SafeHttp.download(a.assetUrl, token, f, a.size, l);
+        try {
+            SafeHttp.download(a.assetUrl, token, f, a.size, l);
+        } catch (SafeHttp.HttpException e) {
+            if (token == null || e.code != 401) throw e;
+            SafeHttp.download(a.assetUrl, null, f, a.size, l);
+        }
         return f;
     }
 

@@ -34,6 +34,7 @@ final class UpdatePrompter {
         boolean fromNotification = i != null && i.getBooleanExtra(UpdateNotifier.EXTRA_SHOW_UPDATE, false);
         if (fromNotification) i.removeExtra(UpdateNotifier.EXTRA_SHOW_UPDATE);
         if (!a.allowsUpdatePrompt()) return;
+        if (a instanceof MainActivity && !Store.load(a).history.isEmpty()) requestNotificationsOnce(a);
         if (UpdateManager.cachedAvailable(a) == null) UpdateNotifier.cancel(a);
         maybeShow(a, fromNotification);
         UpdateManager.checkIfDue(a, () -> {
@@ -78,7 +79,10 @@ final class UpdatePrompter {
         requestNotificationsOnce(a);
     }
 
-    /** Asks for POST_NOTIFICATIONS once, at a moment where the benefit is obvious. Denial only disables the system notification. */
+    /**
+     * Asks for POST_NOTIFICATIONS once, at a moment where the benefit is obvious: back on the home screen after the
+     * first finished session, or after "Later". Denial only disables the system notification; the dialog still works.
+     */
     static void requestNotificationsOnce(Activity a) {
         if (Build.VERSION.SDK_INT < 33 || !UpdateManager.canCheck(a)) return;
         if (ContextCompat.checkSelfPermission(a, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;

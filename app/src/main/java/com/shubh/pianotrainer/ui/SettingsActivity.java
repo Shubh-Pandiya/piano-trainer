@@ -24,7 +24,7 @@ import com.shubh.pianotrainer.update.UpdateManager;
 import com.shubh.pianotrainer.update.UpdateNotifier;
 import java.io.File;
 
-/** Appearance, haptics, the private update flow (token → check → download → verify → Android-confirmed install), data, about. */
+/** Appearance, haptics, the update flow (check → download → verify → Android-confirmed install; token optional), data, about. */
 public final class SettingsActivity extends BaseActivity {
     static final String EXTRA_AUTO_UPDATE = "autoUpdate";
     private boolean autoInstall;
@@ -113,9 +113,10 @@ public final class SettingsActivity extends BaseActivity {
         String fp = UpdateManager.signerFingerprint(this);
         ((TextView) findViewById(R.id.about)).setText("Piano Trainer " + BuildConfig.VERSION_NAME
                 + (BuildConfig.DEBUG ? " · DEBUG build (" + getPackageName() + "); release updates are refused here" : "")
-                + "\nUpdates from private repository " + BuildConfig.UPDATE_REPO
+                + "\nUpdates from github.com/" + BuildConfig.UPDATE_REPO + " releases (public, no account needed)"
                 + "\nSigning key SHA-256 " + abbreviate(fp)
-                + "\n\nAll lessons and melodies are original. Works fully offline; the only network use is the optional update check."
+                + "\n\nLesson melodies are original; studio songs are simplified public-domain or traditional melodies."
+                + " Works fully offline; the only network use is the update check."
                 + "\n\nFonts: Manrope and DM Serif Display, SIL Open Font License 1.1. Icons: Material Symbols, Apache License 2.0."
                 + " Material Components and AndroidX, Apache License 2.0.");
 
@@ -129,10 +130,6 @@ public final class SettingsActivity extends BaseActivity {
     /** From the "Update now" dialog: download and verify, then hand over to Android's install confirmation. */
     private void startAutoUpdate() {
         if (available == null) return;
-        if (!TokenVault.has(this)) {
-            status.setText("Save your access token below to download version " + available.versionName + ".");
-            return;
-        }
         autoInstall = true;
         download();
     }
@@ -154,10 +151,8 @@ public final class SettingsActivity extends BaseActivity {
 
     private void refreshToken() {
         boolean has = TokenVault.has(this);
-        tokenState.setText(!has ? "Not set — add a token to get automatic update prompts"
-                : UpdateNotifier.canPost(this) ? "Saved and encrypted on this phone · checks automatically"
-                : "Saved and encrypted on this phone · checks when you open the app (notifications are off)");
-        checkBtn.setEnabled(has);
+        String when = UpdateNotifier.canPost(this) ? "checks automatically" : "checks when you open the app (notifications are off)";
+        tokenState.setText((has ? "Token saved and encrypted on this phone · " : "Not needed · ") + when);
     }
 
     private void refreshButtons() {
@@ -167,7 +162,7 @@ public final class SettingsActivity extends BaseActivity {
 
     private void busy(boolean on) {
         progress.setVisibility(on ? View.VISIBLE : View.GONE);
-        checkBtn.setEnabled(!on && TokenVault.has(this));
+        checkBtn.setEnabled(!on);
         downloadBtn.setEnabled(!on);
     }
 
@@ -201,7 +196,7 @@ public final class SettingsActivity extends BaseActivity {
                 a = UpdateManager.check(getApplicationContext());
                 msg = a == null ? "You're up to date" : "";
             } catch (Exception e) {
-                msg = "Check failed: " + safeMessage(e);
+                msg = UpdateManager.isRateLimited(e) ? safeMessage(e) : "Check failed: " + safeMessage(e);
             }
             final String m = msg;
             final UpdateManager.Available fa = a;

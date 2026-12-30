@@ -46,9 +46,12 @@ There's no app account, and progress is stored on the device. There are no ads a
 
 ## Install on your tablet or phone (sideload)
 
-1. On your device, open the [latest private release](https://github.com/Shubh-Pandiya/piano-trainer/releases/latest)
-   in the GitHub app or a browser where you're signed in as Shubh-Pandiya.
-2. Download `piano-trainer-v<version>-vc<code>.apk`. Optionally compare its SHA-256 with the `.sha256` file.
+No GitHub account or token is needed: the repository and its releases are public.
+
+1. On your device, open the [latest release](https://github.com/Shubh-Pandiya/piano-trainer/releases/latest)
+   in any browser.
+2. Under **Assets**, download `piano-trainer-v<version>-vc<code>.apk`. Optionally compare its SHA-256 with the
+   `.sha256` file and the signing certificate fingerprint in the release notes.
 3. Open it. Android asks you to allow "Install unknown apps" for the browser or Files app. Allow it, install,
    then turn the permission off again if you like.
 4. On One UI, if Auto Blocker is preventing installation, turn it off temporarily in Settings → Security and
@@ -57,37 +60,40 @@ There's no app account, and progress is stored on the device. There are no ads a
 Install over the existing release without uninstalling it to keep your progress. Use landscape for the largest
 keyboard and the tablet layout. Turn up media volume for the keys and metronome.
 
-## In-app updates (private releases)
+**Coming from v1.3.0 or earlier without a token?** Those versions can only check for updates with a saved token,
+so install v1.4.0 once by hand (steps above). From v1.4.0 on, updates are found automatically.
 
-1. Create a **fine-grained personal access token** on github.com → Settings → Developer settings →
-   Fine-grained tokens:
-   - Resource owner: `Shubh-Pandiya`; Repository access: **Only select repositories** → `piano-trainer`
-   - Permissions: **Contents: Read-only** (nothing else); expiration of your choice, for example 90 days.
-2. In v1.1.0 and later, open **Settings** → **App updates**, enter the token and tap **Save token**. In v1.0.0,
-   open **App updates** from the home screen. Enter the token only on your own device; never share it in chat
-   or files.
-3. While a token is saved, the app checks automatically (v1.3.0 and later):
-   - When you open the app or come back to it, at most every 4 hours. If a newer release exists, an
-     **Update available — please update** dialog appears with the version and short release notes.
-     **Update now** downloads and verifies it, then hands over to Android's install confirmation. **Later**
-     hides that version's prompt for 24 hours (a newer version prompts at once). Lessons are never interrupted.
-   - Once a day in the background (WorkManager, only on a connected network), posting one system notification
-     per new version. Tapping it opens the same dialog. Android asks for notification permission once, after
-     you save a token or tap **Later**. If you deny it, you still get the in-app dialog.
-   - Without a token, nothing is checked and no errors are shown. You can still tap **Check for update** any time.
-   Nothing installs silently.
+## In-app updates
 
-   Debug builds include an adb-only test hook (`DebugUpdateReceiver`, guarded by the `DUMP` permission) that
-   simulates an available update. Release builds don't contain it.
+From v1.4.0 the app checks the public releases automatically; no token or account is needed:
+
+- When you open the app or come back to it, at most every 4 hours. If a newer release exists, an
+  **Update available — please update** dialog appears with the version and short release notes.
+  **Update now** downloads and verifies it, then hands over to Android's install confirmation. **Later**
+  hides that version's prompt for 24 hours (a newer version prompts at once). Lessons are never interrupted.
+- Once a day in the background (WorkManager, only on a connected network), posting one system notification
+  per new version. Tapping it opens the same dialog. Android asks for notification permission once: on the home
+  screen after your first finished session, or when you tap **Later**. If you deny it, you still get the
+  in-app dialog.
+- Offline, or if GitHub's hourly limit for anonymous requests is reached, automatic checks stay quiet and try
+  again later. **Settings → App updates → Check now** shows the reason.
+- Nothing installs silently. The first in-app install asks you to allow "Install unknown apps" for Piano Trainer.
+
+An **access token is optional** (Settings → App updates). It only raises GitHub's rate limit. If you add one,
+create a fine-grained token restricted to `piano-trainer` with **Contents: Read-only** and an expiry. If GitHub
+rejects a saved token, the app falls back to the anonymous check.
+
+Debug builds include an adb-only test hook (`DebugUpdateReceiver`, guarded by the `DUMP` permission) that
+simulates an available update. Release builds don't contain it.
 
 Security properties:
-- The token is encrypted with a non-exportable AES-GCM key in the **Android Keystore**, excluded from backups
+- An optional token is encrypted with a non-exportable AES-GCM key in the **Android Keystore**, excluded from backups
   and device transfer, and kept out of screenshots on the Settings screen (FLAG_SECURE). The app never logs or
   bundles it.
 - Requests go over HTTPS only, cleartext is disabled, and only system CAs are trusted. Redirects are followed
   manually and must stay on an exact allowlist (`api.github.com`, `objects.githubusercontent.com`,
-  `release-assets.githubusercontent.com`, `github-releases.githubusercontent.com`). The `Authorization`
-  header is **only** sent to `api.github.com`, never to redirect targets.
+  `release-assets.githubusercontent.com`, `github-releases.githubusercontent.com`). If a token is saved, the
+  `Authorization` header is **only** sent to `api.github.com`, never to redirect targets.
 - Before handing the file to Android, the app checks that it has the **same package ID**, a **higher version
   code**, and the **same signing certificate** as the installed app, and that the size matches the release
   asset. Android's PackageInstaller verifies the signature again and requires user confirmation
@@ -115,7 +121,8 @@ app and refuses release updates by design.
   `PIANO_SIGNING_PROPS` points. **Back this folder up somewhere safe and private.** If it's lost, installed copies
   can't be updated; you'd have to uninstall them, which deletes local progress.
 - The certificate fingerprint is pinned in `release-signing-cert.sha256`. `scripts/release.sh` refuses to publish
-  an APK signed with any other key, and refuses if the repository isn't private.
+  an APK signed with any other key, and refuses if the repository isn't public (the app reads releases
+  anonymously).
 - To release: bump `appVersionCode` (it must increase) and `appVersionName` in `gradle.properties`, commit,
   push, then run `env -u GH_TOKEN -u GITHUB_TOKEN scripts/release.sh` with `gh` signed in as Shubh-Pandiya.
 
@@ -125,7 +132,7 @@ app and refuses release updates by design.
   scoring, progress storage format, update security policy), all unit-tested in `app/src/test/`.
 - `.../ui/`: activities, the keyboard view, the rhythm strip, and offline tone/metronome synthesis
   (SoundPool, generated on device).
-- `.../update/`: Keystore token vault, allowlisted HTTPS client, and update check, verification and installation.
+- `.../update/`: optional Keystore token vault, allowlisted HTTPS client, and update check, verification and installation.
 
 ## Verification status
 

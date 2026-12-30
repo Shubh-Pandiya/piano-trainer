@@ -168,7 +168,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Private access token"
+                        android:text="Access token (optional)"
                         android:textAppearance="?attr/textAppearanceTitleMedium" />
 
                     <TextView
@@ -185,7 +185,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:lineSpacingMultiplier="1.2"
-                android:text="The repository is private, so update checks need a GitHub fine-grained token. On github.com → Settings → Developer settings → Fine-grained tokens, create one with:\n• Resource owner: Shubh-Pandiya\n• Repository access: only piano-trainer\n• Permissions: Contents → Read-only\n• Expiration: e.g. 90 days\n\nIt is encrypted with an Android Keystore key, sent only to api.github.com, and never logged or bundled. Don't paste it into chats."
+                android:text="Updates come from public GitHub releases, so no token or account is needed. A token is only useful if GitHub's hourly limit for anonymous checks keeps getting in the way (for example on a shared network). If you add one, make it a fine-grained token with:\n• Repository access: only piano-trainer\n• Permissions: Contents → Read-only\n• Expiration: e.g. 90 days\n\nIt is encrypted with an Android Keystore key, sent only to api.github.com, and never logged or bundled. Don't paste it into chats."
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
 

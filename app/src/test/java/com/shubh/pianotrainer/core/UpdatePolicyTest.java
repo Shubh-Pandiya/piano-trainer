@@ -57,4 +57,13 @@ public class UpdatePolicyTest {
         assertFalse(UpdatePolicy.verifyApk("p", 1, me, "p", 2, Arrays.asList("aa11", "bb22")).ok);
         assertFalse(UpdatePolicy.verifyApk("p", 1, me, null, 2, me).ok);
     }
+
+    @Test
+    public void rateLimitIsRecognisedOnlyFromGitHubSignals() {
+        assertTrue(UpdatePolicy.isRateLimited(429, null));
+        assertTrue(UpdatePolicy.isRateLimited(403, "0"));
+        assertFalse(UpdatePolicy.isRateLimited(403, "12"));
+        assertFalse(UpdatePolicy.isRateLimited(403, null));
+        assertFalse(UpdatePolicy.isRateLimited(401, "0"));
+    }
 }

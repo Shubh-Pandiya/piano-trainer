@@ -7,7 +7,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Security rules for the optional private-release update check. Pure Java so they are unit-tested. */
+/** Security rules for the public-release update check. Pure Java so they are unit-tested. */
 public final class UpdatePolicy {
     public static final String API_HOST = "api.github.com";
     /** Hosts GitHub uses for release-asset downloads (the API redirects to a short-lived signed URL). */
@@ -53,6 +53,11 @@ public final class UpdatePolicy {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** GitHub signals its rate limit with 429, or 403 plus X-RateLimit-Remaining: 0. */
+    public static boolean isRateLimited(int httpCode, String rateLimitRemaining) {
+        return httpCode == 429 || (httpCode == 403 && "0".equals(rateLimitRemaining == null ? null : rateLimitRemaining.trim()));
     }
 
     public static boolean isValidRepo(String repo) {

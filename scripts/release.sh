@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a signed release APK and publishes it to a PRIVATE GitHub release.
+# Builds a signed release APK and publishes it as a GitHub release of the public repository.
 # Usage: scripts/release.sh            (uses appVersionName/appVersionCode from gradle.properties)
 # Requirements: the stable signing key at ~/.piano-trainer-signing/ (or PIANO_SIGNING_PROPS), gh logged in
 # as an account with write access to the repo. Secrets are never written into the repository.
@@ -14,7 +14,8 @@ ASSET="piano-trainer-v${VN}-vc${VC}.apk"
 SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 APKSIGNER=$(ls -d "$SDK"/build-tools/*/apksigner | sort -V | tail -1)
 
-[ "$(gh repo view "$REPO" --json visibility --jq .visibility)" = "PRIVATE" ] || { echo "Refusing: $REPO is not private." >&2; exit 1; }
+# The in-app updater reads releases anonymously, so the repository must stay public.
+[ "$(gh repo view "$REPO" --json visibility --jq .visibility)" = "PUBLIC" ] || { echo "Refusing: $REPO is not public; the app can't see its releases." >&2; exit 1; }
 if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then echo "Release $TAG already exists; bump appVersionName/appVersionCode." >&2; exit 1; fi
 
 ./gradlew --quiet clean :app:testDebugUnitTest :app:assembleRelease

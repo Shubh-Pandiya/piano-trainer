@@ -13,15 +13,18 @@ import javax.net.ssl.HttpsURLConnection;
 
 /**
  * Minimal HTTPS client for GitHub release access. Redirects are followed manually so every hop is checked
- * against the allowlist, and the Authorization header is attached only for api.github.com.
+ * against the allowlist, and the Authorization header (only when an optional token is saved) is attached only for
+ * api.github.com. The public repository works without any token.
  */
 final class SafeHttp {
     static final class HttpException extends IOException {
         final int code;
+        final boolean rateLimited;
 
-        HttpException(int code, String msg) {
+        HttpException(int code, boolean rateLimited, String msg) {
             super(msg);
             this.code = code;
+            this.rateLimited = rateLimited;
         }
     }
 
@@ -81,17 +84,20 @@ final class SafeHttp {
                 continue;
             }
             if (code == 200) return c;
+            boolean limited = UpdatePolicy.isRateLimited(code, c.getHeaderField("X-RateLimit-Remaining"));
             c.disconnect();
-            throw new HttpException(code, describe(code));
+            throw new HttpException(code, limited, limited
+                    ? "GitHub's hourly limit for update checks was reached. The app will try again later."
+                    : describe(code));
         }
         throw new IOException("Too many redirects.");
     }
 
     private static String describe(int code) {
         switch (code) {
-            case 401: return "GitHub rejected the token (expired or revoked?). Create a new one and save it.";
-            case 403: return "Access denied or rate-limited. The token needs read-only Contents access to this repository.";
-            case 404: return "No release found, or the token can't see this private repository.";
+            case 401: return "GitHub rejected the request. If you saved an optional token, remove it and try again.";
+            case 403: return "GitHub refused the request. Try again later.";
+            case 404: return "No published release was found.";
             default: return "GitHub returned HTTP " + code + ".";
         }
     }
