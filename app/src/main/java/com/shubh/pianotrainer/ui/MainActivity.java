@@ -52,6 +52,8 @@ public final class MainActivity extends BaseActivity {
             i.putExtra(LessonActivity.EXTRA_FREE, true);
             startActivity(i);
         });
+        tool(R.id.toolStudio, R.drawable.ic_headphones, "Practice studio", "12 classic songs · sargam · piano mic · recording",
+                v -> startActivity(new Intent(this, StudioActivity.class)));
         tool(R.id.toolProgress, R.drawable.ic_insights, "Progress", "Scores, tempo, reviews",
                 v -> startActivity(new Intent(this, ProgressActivity.class)));
         tool(R.id.toolKeyboard, R.drawable.ic_music_note, "Real keyboard", "Posture & transfer",

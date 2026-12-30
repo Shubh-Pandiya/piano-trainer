@@ -8,6 +8,16 @@ There's no app account, and progress is stored on the device. There are no ads a
 
 ## What's in it
 
+- **Practice studio:** twelve simplified right-hand arrangements with finger numbers and sargam, easiest first:
+  Mary Had a Little Lamb, Twinkle Twinkle Little Star, Alankar 1, Ode to Joy, Jingle Bells (chorus), Alankar 2,
+  Brahms' Lullaby, Happy Birthday, Minuet in G (in C), Canon in D (simplified), Für Elise (opening) and Raag Yaman
+  aaroh–avroh. Melodies are public domain or traditional; no lyrics are included. Sargam key labels and Hindi
+  (हिन्दी) text are optional toggles; a short guide covers swar, saptak, taal and thaat. Sa is anchored to C.
+- **Play on a real piano:** tap **Use piano mic** in supported exercises, allow microphone access, and stay
+  quiet for the brief noise check. Play one note at a time; the cents readout shows how close it is to standard
+  tuning. Start timed runs in a quiet room and follow the visual count-in/beat (the app mutes clicks while
+  listening). Use touch for chords. Live mic audio is processed on-device and is not saved or sent anywhere.
+  The separate **Record take** control saves one local recording up to two minutes for playback and deletion.
 - **Tablet-first practice:** on wide screens, landscape gives you a navigation rail, two-pane dashboard and
   progress screens, and an exercise outline alongside the lesson. Most activities expand the keyboard to
   G2–F5 while find-all exercises keep the same C3–C5 range across devices so the prompts and scoring agree.

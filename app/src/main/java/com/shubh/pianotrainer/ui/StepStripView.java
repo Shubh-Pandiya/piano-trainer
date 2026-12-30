@@ -12,6 +12,7 @@ import androidx.core.content.res.ResourcesCompat;
 import com.google.android.material.color.MaterialColors;
 import com.shubh.pianotrainer.R;
 import com.shubh.pianotrainer.core.Notes;
+import com.shubh.pianotrainer.core.Sargam;
 import com.shubh.pianotrainer.core.Step;
 import java.util.List;
 
@@ -25,6 +26,12 @@ public final class StepStripView extends View {
     private List<Step> steps;
     private int current = -1;
     private boolean hidden;
+    private boolean sargam;
+    private boolean rightHandOnly;
+
+    public void setRightHandOnly(boolean b) { rightHandOnly = b; }
+
+    public void setSargam(boolean enabled) { sargam = enabled; }
 
     public StepStripView(Context c) {
         super(c);
@@ -47,8 +54,9 @@ public final class StepStripView extends View {
                 break;
             }
             Step s = steps.get(i);
-            sb.append(i == 0 ? "" : ", ").append(PianoView.spokenName(s.midis[0]).replace(", middle C", ""))
-                    .append(" finger ").append(s.fingers[0]).append(" for ").append(fmt(s.beats)).append(s.beats == 1 ? " beat" : " beats");
+            sb.append(i == 0 ? "" : ", ").append(PianoView.spokenName(s.midis[0]).replace(", middle C", ""));
+            if (sargam && s.midis.length == 1) sb.append(", ").append(Sargam.spoken(s.midis[0]));
+            sb.append(" finger ").append(s.fingers[0]).append(" for ").append(fmt(s.beats)).append(s.beats == 1 ? " beat" : " beats");
         }
         setContentDescription(sb.toString());
         requestLayout();
@@ -77,7 +85,7 @@ public final class StepStripView extends View {
     @Override
     protected void onMeasure(int w, int h) {
         float total = steps == null ? 0 : unit() * (float) Step.totalBeats(steps);
-        setMeasuredDimension((int) Math.max(total + 8 * d, getSuggestedMinimumWidth()), (int) (66 * d));
+        setMeasuredDimension((int) Math.max(total + 8 * d, getSuggestedMinimumWidth()), (int) ((sargam ? 78 : 66) * d));
     }
 
     @Override
@@ -90,7 +98,7 @@ public final class StepStripView extends View {
             Step s = steps.get(i);
             float w = unit() * (float) s.beats;
             r.set(x + 3 * d, 4 * d, x + w - 3 * d, getHeight() - 4 * d);
-            boolean left = Step.isLeftHand(s.midis[0]) && s.midis.length == 1;
+            boolean left = !rightHandOnly && Step.isLeftHand(s.midis[0]) && s.midis.length == 1;
             int hand = left ? PianoView.LH : PianoView.RH;
             boolean cur = i == current;
             boolean past = current >= 0 && i < current;
@@ -117,9 +125,18 @@ public final class StepStripView extends View {
             text.setTypeface(bold);
             text.setTextSize(15 * d);
             c.drawText(hide ? "?" : names.toString(), r.centerX(), r.top + 27 * d, text);
+            boolean showSargam = sargam && !hide && s.midis.length == 1;
+            if (showSargam) {
+                text.setTypeface(bold);
+                text.setTextSize(12 * d);
+                int sc = cur ? Color.WHITE : MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary);
+                text.setColor(past ? withAlpha(sc, 120) : sc);
+                c.drawText(Sargam.label(s.midis[0]), r.centerX(), r.top + 44 * d, text);
+                text.setColor(past ? withAlpha(fg, 120) : fg);
+            }
             text.setTypeface(regular);
             text.setTextSize(11 * d);
-            c.drawText((hide ? "" : fingers + "  ") + s.syllable(), r.centerX(), r.top + 45 * d, text);
+            c.drawText((hide ? "" : fingers + "  ") + s.syllable(), r.centerX(), r.top + (showSargam ? 62 : 45) * d, text);
             x += w;
         }
     }

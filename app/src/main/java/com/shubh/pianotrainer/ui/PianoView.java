@@ -25,6 +25,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.customview.widget.ExploreByTouchHelper;
 import com.shubh.pianotrainer.R;
 import com.shubh.pianotrainer.core.Notes;
+import com.shubh.pianotrainer.core.Sargam;
 import com.shubh.pianotrainer.core.Step;
 import java.util.HashMap;
 import java.util.List;
@@ -63,6 +64,8 @@ public final class PianoView extends View {
     private final KeyAccess access;
     private Listener listener;
     private boolean showNames = true;
+    private boolean sargam;
+    private boolean rightHandOnly;
     private int low = Notes.LOW, high = Notes.HIGH;
     private float keysTop, keysBottom, whiteW;
     private Shader whiteShader, whitePressedShader, blackShader, blackFaceShader, feltShader, housingShader, topShadowShader;
@@ -95,6 +98,13 @@ public final class PianoView extends View {
     public void setShowNames(boolean b) { showNames = b; invalidate(); }
 
     public boolean isShowingNames() { return showNames; }
+
+    public void setSargam(boolean enabled) { sargam = enabled; invalidateKeys(); }
+
+    /** Songs are right-hand arrangements even below middle C. */
+    public void setRightHandOnly(boolean b) { rightHandOnly = b; invalidateKeys(); }
+
+    private boolean left(int midi) { return !rightHandOnly && Step.isLeftHand(midi); }
 
     public void clearTargets() { targets.clear(); invalidateKeys(); }
 
@@ -201,7 +211,8 @@ public final class PianoView extends View {
             if (showNames) {
                 text.setTextSize(Math.min(12 * d, whiteW * 0.3f));
                 text.setColor(0xFF8C877E);
-                c.drawText(Notes.name(m), r.centerX(), r.bottom - lip - 8 * d, text);
+                c.drawText(sargam ? Sargam.label(m) : Notes.name(m),
+                        r.centerX(), r.bottom - lip - 8 * d, text);
             }
             if (m == Notes.MIDDLE_C) {
                 paint.setColor(RH);
@@ -233,6 +244,11 @@ public final class PianoView extends View {
             paint.setColor(0x33FFFFFF);
             c.drawRect(r.left + 2.2f * d, r.top, r.left + 3.2f * d, faceBottom - 3 * d, paint);
             animating |= drawOverlay(c, m, r, true, now);
+            if (showNames && sargam && targets.get(m) <= 0) {
+                text.setTextSize(Math.min(11 * d, r.width() * 0.26f));
+                text.setColor(0xFFE0DDE7);
+                c.drawText(Sargam.label(m), r.centerX(), faceBottom - 5 * d, text);
+            }
         }
         if (animating) postInvalidateOnAnimation();
     }
@@ -240,7 +256,7 @@ public final class PianoView extends View {
     private boolean drawOverlay(Canvas c, int m, RectF r, boolean black, long now) {
         boolean animating = false;
         if (targets.indexOfKey(m) >= 0) {
-            int col = Step.isLeftHand(m) ? LH : RH;
+            int col = left(m) ? LH : RH;
             paint.setColor(withAlpha(col, black ? 150 : 70));
             roundedBottom(r.left + d, r.top, r.right - d, r.bottom, black ? 3 * d : 5 * d);
             c.drawPath(path, paint);
@@ -391,9 +407,10 @@ public final class PianoView extends View {
         @Override
         protected void onPopulateNodeForVirtualView(int id, @NonNull AccessibilityNodeInfoCompat node) {
             StringBuilder sb = new StringBuilder(spokenName(id));
+            if (sargam && showNames) sb.append(", ").append(Sargam.spoken(id));
             if (targets.indexOfKey(id) >= 0) {
                 sb.append(", next note").append(targets.get(id) > 0 ? ", finger " + targets.get(id) : "")
-                        .append(Step.isLeftHand(id) ? ", left hand" : ", right hand");
+                        .append(left(id) ? ", left hand" : ", right hand");
             }
             node.setContentDescription(sb.toString());
             node.setClassName("android.widget.Button");

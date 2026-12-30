@@ -107,6 +107,7 @@ public final class ProgressActivity extends BaseActivity {
             Exercise r = c.review(s, new Random(0));
             if (r != null) titles.putIfAbsent(r.id, r.title);
         }
+        for (PracticeSong song : PracticeSong.values()) titles.put(song.id(), song.title);
         LinearLayout ex = Ui.section(this, colA, "First try → best");
         ex.addView(Ui.body(this, "App-checked scores and tempo."));
         for (String id : p.firstScore.keySet()) {

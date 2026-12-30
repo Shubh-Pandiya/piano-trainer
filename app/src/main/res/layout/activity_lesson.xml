@@ -176,6 +176,25 @@
                         android:textAppearance="?attr/textAppearanceBodyLarge"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/useMic"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:minHeight="48dp"
+                        android:text="Use piano mic"
+                        app:icon="@drawable/ic_mic" />
+
+                    <TextView
+                        android:id="@+id/micStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:visibility="gone"
+                        android:textAppearance="?attr/textAppearanceTitleSmall"
+                        android:textColor="?attr/colorPrimary" />
 
                     <LinearLayout
                         android:id="@+id/options"

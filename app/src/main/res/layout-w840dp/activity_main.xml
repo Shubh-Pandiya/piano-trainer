@@ -222,6 +222,8 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
+                <include android:id="@+id/toolStudio" layout="@layout/item_tool_wide" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" />
+
             </LinearLayout>
 
             <LinearLayout

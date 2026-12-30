@@ -47,6 +47,19 @@ import java.util.Set;
 public final class LessonActivity extends BaseActivity implements PianoView.Listener {
     public static final String EXTRA_DAY = "day";
     public static final String EXTRA_FREE = "free";
+    public static final String EXTRA_SONG = "song";
+    private PracticeSong song;
+    private MicInput mic;
+    private int micGeneration, firstMicScores, firstMixedScores;
+    private boolean usedMic, usedTouch;
+    private MaterialButton useMic;
+    private TextView micStatus;
+    private final androidx.activity.result.ActivityResultLauncher<String> micPermission = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+            granted -> {
+                if (granted && micEligible()) startMic();
+                else showMicStatus("Microphone unavailable. You can still use the touch keyboard.");
+            });
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Handler loadingHandler = new Handler(Looper.getMainLooper());
@@ -102,7 +115,12 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
         today = Store.today();
         free = getIntent().getBooleanExtra(EXTRA_FREE, false);
         lessonDay = getIntent().getIntExtra(EXTRA_DAY, 0);
+        song = PracticeSong.find(getIntent().getStringExtra(EXTRA_SONG));
         buildLayout();
+        piano.setSargam(StudioActivity.sargamEnabled(this));
+        strip.setSargam(StudioActivity.sargamEnabled(this) || song != null);
+        piano.setRightHandOnly(song != null);
+        strip.setRightHandOnly(song != null);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
@@ -116,7 +134,8 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
             return;
         }
         Lesson lesson = curriculum.lesson(lessonDay);
-        plan = SessionPlanner.build(curriculum, progress, today, lesson, new Random());
+        plan = song == null ? SessionPlanner.build(curriculum, progress, today, lesson, new Random())
+                : java.util.Collections.singletonList(song.exercise());
         if (plan.isEmpty()) {
             finish();
             return;
@@ -128,6 +147,7 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
     @Override
     protected void onPause() {
         super.onPause();
+        stopMic();
         stopAll();
     }
 
@@ -160,6 +180,23 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
         badge = findViewById(R.id.badge);
         title = findViewById(R.id.title);
         body = findViewById(R.id.body);
+        useMic = findViewById(R.id.useMic);
+        micStatus = findViewById(R.id.micStatus);
+        useMic.setOnClickListener(v -> {
+            if (mic != null) {
+                stopMic();
+                return;
+            }
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                startMic();
+            } else {
+                new MaterialAlertDialogBuilder(this).setTitle("Play on a real piano")
+                        .setMessage("Allow the microphone to check single notes on this device. Lesson mic mode does not save or upload audio. You can keep using touch instead.")
+                        .setNegativeButton("Use touch", null)
+                        .setPositiveButton("Allow microphone", (d, w) -> micPermission.launch(android.Manifest.permission.RECORD_AUDIO))
+                        .show();
+            }
+        });
         feedbackCard = findViewById(R.id.feedbackCard);
         feedbackIcon = findViewById(R.id.feedbackIcon);
         feedbackText = findViewById(R.id.feedbackText);
@@ -219,7 +256,7 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
             lp.height = 0;
         }
         holder.setLayoutParams(lp);
-        findViewById(R.id.outlineCard).setVisibility(!free && c.screenWidthDp >= 1000 ? View.VISIBLE : View.GONE);
+        findViewById(R.id.outlineCard).setVisibility(!free && song == null && c.screenWidthDp >= 1000 ? View.VISIBLE : View.GONE);
         revealCurrentOutlineRow();
     }
 
@@ -361,6 +398,9 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
         stopAll();
         pos = i;
         ex = plan.get(i);
+        if (!micEligible()) stopMic();
+        useMic.setVisibility(micEligible() ? View.VISIBLE : View.GONE);
+        usedMic = usedTouch = false;
         updateKeyboardRange(getResources().getConfiguration().screenWidthDp);
         firstScore = null;
         done = false;
@@ -370,7 +410,8 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
         played.clear();
         taps.clear();
 
-        header.setText((lessonDay > 0 ? "Day " + lessonDay : "Review & mix") + "  ·  " + (i + 1) + " of " + plan.size());
+        header.setText((song != null ? "Song practice" : lessonDay > 0 ? "Day " + lessonDay : "Review & mix")
+                + "  ·  " + (i + 1) + " of " + plan.size());
         sessionProgress.setProgressCompat(Math.round(1000f * i / plan.size()), true);
         updateOutline();
         revealCurrentOutlineRow();
@@ -379,6 +420,9 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
         else setBadge("Self-check", R.drawable.ic_touch_app, Tone.INFO);
         title.setText(ex.title + (ex.recall && !ex.title.toLowerCase(java.util.Locale.ROOT).contains("memory") ? " · from memory" : ""));
         body.setText(ex.text);
+        if (ex.kind == Exercise.Kind.PLAY && !micEligible()) {
+            body.append("\nUse touch for this exercise. Piano mic checks single notes only.");
+        }
         feedback(Tone.NEUTRAL, "");
         View texts = findViewById(R.id.texts);
         texts.setAlpha(0f);
@@ -399,6 +443,7 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
             stripScroll.scrollTo(0, 0);
         }
         listenBtn.setVisibility(hasSteps && !ex.recall ? View.VISIBLE : View.GONE);
+        listenBtn.setEnabled(mic == null);
         startBtn.setVisibility(View.GONE);
         startBtn.setOnClickListener(v -> start());
         boolean showMetro = ex.kind == Exercise.Kind.REAL;
@@ -475,6 +520,7 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
             updateOutline();
         }
         nextBtn.setEnabled(done && !running);
+        useMic.setEnabled(!running);
     }
 
     private void next() {
@@ -485,11 +531,17 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
 
     /** Called with each completed attempt; the first attempt is what counts for spaced review (it reflects retention). */
     private void scored(double score, int bpm) {
-        if (ex.isAppVerified()) progress.recordAttempt(ex.id, score, bpm);
+        if (ex.isAppVerified()) {
+            progress.recordAttempt(ex.id, score, bpm);
+            setBadge(usedMic ? usedTouch ? "Mixed input" : "Mic-verified" : "App-checked",
+                    R.drawable.ic_verified, Tone.GOOD);
+        }
         if (firstScore == null) {
             firstScore = score;
             if (ex.isAppVerified()) {
                 verified.add(score);
+                if (usedMic && !usedTouch) firstMicScores++;
+                if (usedMic && usedTouch) firstMixedScores++;
                 if (ex.skillId != null) {
                     List<Double> l = skillScores.get(ex.skillId);
                     if (l == null) skillScores.put(ex.skillId, l = new ArrayList<>());
@@ -508,23 +560,90 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
 
     @Override
     public void onKeyDown(int midi, long uptimeMs) {
-        synth.play(midi);
+        if (mic == null) synth.play(midi);
+        acceptKey(midi, uptimeMs, false);
+    }
+
+    private boolean micEligible() {
+        return free || ex != null && (ex.kind == Exercise.Kind.FIND || ex.kind == Exercise.Kind.TAP_BEAT
+                || ex.kind == Exercise.Kind.PLAY && ex.steps.stream().allMatch(s -> s.midis.length == 1));
+    }
+
+    private void showMicStatus(String status) {
+        micStatus.setVisibility(View.VISIBLE);
+        micStatus.setText(status);
+    }
+
+    private void startMic() {
+        if (!micEligible() || mic != null || running) return;
+        stopAll();
+        int generation = ++micGeneration;
+        useMic.setText("Stop piano mic");
+        listenBtn.setEnabled(false);
+        metroBtn.setEnabled(false);
+        showMicStatus("Calibrating room noise · stay quiet");
+        mic = new MicInput(new MicInput.Listener() {
+            @Override
+            public void frame(String status, int onset, long timestamp) {
+                runOnUiThread(() -> {
+                    if (generation != micGeneration) return;
+                    showMicStatus(status);
+                    if (onset >= 0) {
+                        piano.flash(onset, PianoView.RH);
+                        acceptKey(onset, timestamp, true);
+                    }
+                });
+            }
+
+            @Override
+            public void failed() {
+                runOnUiThread(() -> {
+                    if (generation != micGeneration) return;
+                    stopMic();
+                    showMicStatus("Could not start or read the microphone. Touch is ready.");
+                });
+            }
+        });
+    }
+
+    private void stopMic() {
+        ++micGeneration;
+        if (mic == null) return;
+        mic.stop();
+        mic = null;
+        useMic.setText("Use piano mic");
+        micStatus.setVisibility(View.GONE);
+        listenBtn.setEnabled(true);
+        metroBtn.setEnabled(true);
+    }
+
+    private void acceptKey(int midi, long uptimeMs, boolean fromMic) {
         if (free || ex == null) return;
         switch (ex.kind) {
             case FIND:
+                usedMic |= fromMic;
+                usedTouch |= !fromMic;
                 onFind(midi);
                 break;
             case PLAY:
                 if (ex.timed) {
                     if (running && uptimeMs >= t0 - TimedEvaluator.beatMs(runBpm) / 2) {
-                        played.add(new TimedEvaluator.Played(midi, uptimeMs - t0 - progress.latencyMs));
+                        usedMic |= fromMic;
+                        usedTouch |= !fromMic;
+                        played.add(new TimedEvaluator.Played(midi, uptimeMs - t0 - (fromMic ? 0 : progress.latencyMs)));
                     }
                 } else {
+                    usedMic |= fromMic;
+                    usedTouch |= !fromMic;
                     onUntimed(midi);
                 }
                 break;
             case TAP_BEAT:
-                if (running && uptimeMs >= t0 - TimedEvaluator.beatMs(runBpm) / 2) taps.add(uptimeMs - t0);
+                if (running && uptimeMs >= t0 - TimedEvaluator.beatMs(runBpm) / 2) {
+                    usedMic |= fromMic;
+                    usedTouch |= !fromMic;
+                    taps.add(uptimeMs - t0);
+                }
                 break;
             default:
                 break;
@@ -604,6 +723,7 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
     // ---------- untimed PLAY ----------
 
     private void beginUntimed() {
+        usedMic = usedTouch = false;
         checker = new SequenceChecker(ex.steps);
         piano.clearMarks();
         highlightUntimed();
@@ -668,6 +788,7 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
     private void start() {
         if (ex == null || running) return;
         stopAll();
+        usedMic = usedTouch = false;
         runBpm = ex.kind == Exercise.Kind.TAP_BEAT ? ex.startBpm : progress.tempoFor(ex);
         long beat = TimedEvaluator.beatMs(runBpm);
         int beats = ex.kind == Exercise.Kind.TAP_BEAT ? ex.beats : (int) Math.ceil(Step.totalBeats(ex.steps));
@@ -678,12 +799,13 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
         refreshNext();
         startBtn.setEnabled(false);
         feedback(Tone.INFO, "Listen to the count-in… 1  2  3  4");
+        if (mic != null) feedback(Tone.INFO, "Watch the count-in · mic mode uses silent beats");
         long startAt = SystemClock.uptimeMillis() + 400;
         t0 = startAt + 4 * beat;
         for (int i = 0; i < 4; i++) {
             final int n = i;
             handler.postAtTime(() -> {
-                synth.click(n == 0);
+                if (mic == null) synth.click(n == 0);
                 Haptics.tick(piano);
                 feedback(Tone.INFO, "Count-in: " + (n + 1));
             }, startAt + i * beat);
@@ -691,8 +813,9 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
         for (int k = 0; k < beats; k++) {
             final int n = k;
             handler.postAtTime(() -> {
-                synth.click(n % 4 == 0);
-                if (n == 0) feedback(Tone.INFO, ex.kind == Exercise.Kind.TAP_BEAT ? "Tap with the clicks!" : "Play!");
+                if (mic == null) synth.click(n % 4 == 0);
+                if (mic != null) feedback(Tone.INFO, "Play · beat " + (n + 1) + " of " + beats);
+                else if (n == 0) feedback(Tone.INFO, ex.kind == Exercise.Kind.TAP_BEAT ? "Tap with the clicks!" : "Play!");
             }, t0 + k * beat);
         }
         if (ex.kind == Exercise.Kind.PLAY) {
@@ -720,12 +843,12 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
         if (ex.kind == Exercise.Kind.TAP_BEAT) {
             TimedEvaluator.BeatReport r = TimedEvaluator.evaluateBeat(runBpm, ex.beats, taps);
             String extra = "";
-            if (r.calibrationUsable) {
+            if (r.calibrationUsable && !usedMic) {
                 progress.latencyMs = r.medianOffsetMs;
                 extra = r.medianOffsetMs >= 0
                         ? " Timing calibrated: your taps land about " + r.medianOffsetMs + " ms late on this device. Future scores will allow for that."
                         : " Timing calibrated: your taps land about " + (-r.medianOffsetMs) + " ms early on this device. Future scores will allow for that.";
-            } else if (firstScore == null) {
+            } else if (!usedMic && firstScore == null) {
                 extra = " Try again for a steadier run so the app can calibrate your device's delay.";
             }
             feedback(r.score >= 0.85 ? Tone.GOOD : Tone.NEUTRAL, r.feedback + extra);
@@ -869,6 +992,7 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
         running = false;
         stopMetronome();
         if (startBtn != null) startBtn.setEnabled(true);
+        if (useMic != null) useMic.setEnabled(true);
     }
 
     // ---------- session end ----------
@@ -888,6 +1012,15 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
 
     private void finishSession() {
         stopAll();
+        stopMic();
+        if (song != null) {
+            new MaterialAlertDialogBuilder(this).setTitle(song.title + " · complete")
+                    .setMessage(Ui.pct(avg(verified)) + " accuracy · " + (firstMicScores > 0
+                            ? "Mic-verified" : firstMixedScores > 0 ? "Mixed mic and touch" : "Touch-verified"))
+                    .setPositiveButton("Back to studio", (d, w) -> finish())
+                    .setOnCancelListener(d -> finish()).show();
+            return;
+        }
         double vAvg = avg(verified);
         double sAvg = avg(selfChecked);
         Lesson lesson = curriculum.lesson(lessonDay);
@@ -924,6 +1057,9 @@ public final class LessonActivity extends BaseActivity implements PianoView.List
         ScoreRingView r1 = new ScoreRingView(this);
         r1.setScore((float) vAvg, "App-checked · " + verified.size(), PianoView.RH);
         rings.addView(r1);
+        if (firstMicScores + firstMixedScores > 0) {
+            rings.addView(Ui.body(this, "Mic-verified: " + firstMicScores + " · Mixed input: " + firstMixedScores));
+        }
         if (!selfChecked.isEmpty()) {
             ScoreRingView r2 = new ScoreRingView(this);
             r2.setScore((float) sAvg, "Self-checked · " + selfChecked.size(), getColor(R.color.brass));

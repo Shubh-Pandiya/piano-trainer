@@ -296,6 +296,7 @@
             <include android:id="@+id/toolKeyboard" layout="@layout/item_tool" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
             <include android:id="@+id/toolScience" layout="@layout/item_tool" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" />
         </LinearLayout>
+        <include android:id="@+id/toolStudio" layout="@layout/item_tool_wide" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" />
 
         <TextView
             android:id="@+id/version"
